@@ -1,0 +1,18 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v2.3.0
+_src_path: https://github.com/napari/napari-plugin-template
+display_name: Activity Monitor
+email: caporal.clement@gmail.com
+full_name: Clément Caporal
+github_repository_url: provide later
+github_username_or_organization: ClementCaporal
+include_reader_plugin: false
+include_sample_data_plugin: false
+include_widget_plugin: true
+include_writer_plugin: true
+install_dependabot: true
+install_precommit: true
+license: BSD-3
+module_name: napari_activity_monitor
+plugin_name: napari-activity-monitor
+short_description: Monitor and record user interactions in napari
