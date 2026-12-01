@@ -49,11 +49,32 @@ class NapariActivityMonitor:
         return self._append(name, source)
 
     def _watch_viewer(self):
+        # watch existing layers
         for layer in self.viewer.layers:
             self._watch_layer(layer)
 
+        # watch insertion and removal of layers
+        layer_events = self.viewer.layers.events
+        for name, handler in (
+            ('inserted', self._on_layer_inserted),
+            ('removed', self._on_layer_removed),
+        ):
+            emitter = getattr(layer_events, name, None)
+            if emitter is not None:
+                emitter.connect(handler)
+
     def _watch_layer(self, layer):
         self._watch(layer, 'layer', lambda: f'viewer.layers[{layer.name}]')
+
+    def _on_layer_inserted(self, event: Any) -> None:
+        layer = getattr(event, 'value', None)
+        if layer is not None:
+            self._watch_layer(layer)
+
+    def _on_layer_removed(self, event: Any) -> None:
+        layer = getattr(event, 'value', None)
+        if layer is not None:
+            self._unwatch(layer)
 
     def _watch(self, owner: Any, kind: str, label: Callable[[], str]) -> None:
         """Subscribe to every event emitter of ``owner.events``."""
@@ -73,3 +94,8 @@ class NapariActivityMonitor:
             subscriptions_pair.append((emitter, callback))
 
         self._subscriptions[id(owner)] = (owner, subscriptions_pair)
+
+    def _unwatch(self, owner: Any) -> None:
+        events, pairs = self._subscriptions.pop(id(owner), (None, []))
+        for emitter, callback in pairs:
+            emitter.disconnect(callback)
