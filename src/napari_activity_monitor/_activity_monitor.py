@@ -1,9 +1,12 @@
 import datetime
+import json
 from collections import deque
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import napari
+from napari.utils.notifications import show_warning
 
 from ._utils import iter_emitters
 
@@ -15,7 +18,8 @@ class NapariActivityMonitor:
         self.viewer = viewer
         self.max_events = max_events
         self.event_log: deque = deque(maxlen=self.max_events)
-
+        self.export_path: str | None = None
+        self.auto_save: bool = False
         self._next_id = 0
         self._paused = False
 
@@ -39,6 +43,42 @@ class NapariActivityMonitor:
         """Clear the event log."""
         self.event_log.clear()
 
+        if self.auto_save:
+            self.export_events(self.export_path)
+
+    def export_events(self, path: str):
+        """Export the event log to a file.
+
+        Parameters
+        ----------
+        path : str
+            The path to the file where the event log will be saved.
+        """
+
+        if not path:
+            return
+
+        event_log = list(self.event_log)
+        path = Path(path)
+        try:
+            with path.open('w', encoding='utf-8') as file:
+                if path.suffix.lower() == '.json':
+                    json.dump(
+                        event_log,
+                        file,
+                        indent=2,
+                        ensure_ascii=False,
+                        default=str,
+                    )
+                else:
+                    file.writelines(
+                        json.dumps(record, ensure_ascii=False, default=str)
+                        + '\n'
+                        for record in event_log
+                    )
+        except OSError as exc:
+            show_warning(f'Could not export activity log: {exc}')
+
     def _admit(self) -> bool:
         """Record an event if the monitor is not paused."""
 
@@ -58,6 +98,10 @@ class NapariActivityMonitor:
             'source': source,
         }
         self.event_log.append(event)
+
+        if self.auto_save:
+            self.export_events(self.export_path)
+
         return event
 
     def _record(
