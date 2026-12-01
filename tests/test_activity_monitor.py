@@ -35,3 +35,14 @@ def test_add_points_to_existing_layer_records_event(make_napari_viewer):
     assert len(monitor.event_log) == 0
     points.add([(0, 0), (1, 1), (2, 2)])
     assert len(monitor.event_log) > 0
+
+
+def test_new_layer_addition_records_event(make_napari_viewer):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    assert len(monitor.event_log) == 0
+    point_layer = viewer.add_points()
+    nb_event = len(monitor.event_log)
+    point_layer.add([(0, 0), (1, 1), (2, 2)])
+    assert len(monitor.event_log) > nb_event
