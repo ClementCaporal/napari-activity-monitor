@@ -61,3 +61,49 @@ def test_pause_toggle(make_napari_viewer):
     viewer.add_points()
     assert len(monitor.event_log) > 0
     assert not monitor.pause
+
+
+def test_clear_events(make_napari_viewer):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    assert len(monitor.event_log) == 0
+    viewer.add_points()
+    assert len(monitor.event_log) > 0
+    monitor.clear_events()
+    assert len(monitor.event_log) == 0
+
+
+def test_auto_save(make_napari_viewer, tmp_path):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    # Set the export path to a temporary file
+    export_path = tmp_path / 'activity_log.jsonl'
+    monitor.export_path = str(export_path)
+    monitor.auto_save = True
+
+    # Add a layer to trigger an event and auto-save
+    viewer.add_points()
+
+    assert export_path.exists()
+    with open(export_path) as f:
+        lines = f.readlines()
+        assert len(lines) > 0
+
+
+def test_export_events(make_napari_viewer, tmp_path):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    # Add a layer to generate some events
+    viewer.add_points()
+
+    # Export the events to a temporary file
+    export_path = tmp_path / 'exported_activity_log.jsonl'
+    monitor.export_events(str(export_path))
+
+    assert export_path.exists()
+    with open(export_path) as f:
+        lines = f.readlines()
+        assert len(lines) > 0
