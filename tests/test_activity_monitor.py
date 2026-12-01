@@ -46,3 +46,18 @@ def test_new_layer_addition_records_event(make_napari_viewer):
     nb_event = len(monitor.event_log)
     point_layer.add([(0, 0), (1, 1), (2, 2)])
     assert len(monitor.event_log) > nb_event
+
+
+def test_pause_toggle(make_napari_viewer):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    assert not monitor.pause
+    monitor.toggle_pause()
+    viewer.add_points()
+    assert monitor.pause
+    assert len(monitor.event_log) == 0
+    monitor.toggle_pause()
+    viewer.add_points()
+    assert len(monitor.event_log) > 0
+    assert not monitor.pause
