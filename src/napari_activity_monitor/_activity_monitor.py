@@ -17,6 +17,7 @@ class NapariActivityMonitor:
         self.event_log: deque = deque(maxlen=self.max_events)
 
         self._next_id = 0
+        self._paused = False
 
         # Subscriptions, kept so that they can be disconnected again.
         self._subscriptions: dict[
@@ -24,6 +25,24 @@ class NapariActivityMonitor:
         ] = {}
 
         self._watch_viewer()
+
+    @property
+    def pause(self):
+        """Get the paused state of the monitor."""
+        return self._paused
+
+    def toggle_pause(self):
+        """Toggle the paused state of the monitor."""
+        self._paused = not self._paused
+
+    def clear_events(self):
+        """Clear the event log."""
+        self.event_log.clear()
+
+    def _admit(self) -> bool:
+        """Record an event if the monitor is not paused."""
+
+        return not self.pause
 
     def _append(self, name: str, source: str):
         """Append a new event to the log."""
@@ -45,7 +64,9 @@ class NapariActivityMonitor:
         self,
         name: str,
         source: str,
-    ):
+    ) -> dict[str, Any] | None:
+        if not self._admit():
+            return None
         return self._append(name, source)
 
     def _watch_viewer(self):
