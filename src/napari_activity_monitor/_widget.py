@@ -1,3 +1,4 @@
+import napari
 from qtpy.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from ._activity_monitor import NapariActivityMonitor
@@ -6,7 +7,7 @@ from ._activity_monitor import NapariActivityMonitor
 class ActivityMonitorWidget(QWidget):
     """A widget to monitor activity in a napari viewer."""
 
-    def __init__(self, viewer):
+    def __init__(self, viewer: 'napari.viewer.Viewer'):
         super().__init__()
 
         self.viewer = viewer
