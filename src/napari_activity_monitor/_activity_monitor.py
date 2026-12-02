@@ -1,11 +1,14 @@
 import datetime
 import json
+import os
+import tempfile
 from collections import deque
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import napari
+from napari.qt.threading import thread_worker
 from napari.utils.notifications import show_warning
 
 from ._json_utils import _json_safe
@@ -62,33 +65,68 @@ class EventStore:
         return event
 
 
+def _write_events(events: list[dict[str, Any]], path: Path) -> None:
+    """Thread-safe: touches only its arguments. Atomic via temp file + replace."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as file:
+            if path.suffix.lower() == '.json':
+                json.dump(
+                    events, file, indent=2, ensure_ascii=False, default=str
+                )
+            else:
+                file.writelines(
+                    json.dumps(r, ensure_ascii=False, default=str) + '\n'
+                    for r in events
+                )
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 class EventExporter:
-    """Write events to disk as .json (array) or JSON Lines."""
+    """Write events to disk without blocking the GUI thread."""
+
+    def __init__(self):
+        self._busy = False
+        self._pending: tuple | None = None  # latest request only (coalesced)
 
     @staticmethod
-    def export(events: list[dict[str, Any]], path: str | None) -> None:
+    def export_sync(events: list[dict[str, Any]], path: str | None) -> None:
+        """Blocking write, e.g. for a final flush on close."""
         if not path:
             return
-
-        path = Path(path)
         try:
-            with path.open('w', encoding='utf-8') as file:
-                if path.suffix.lower() == '.json':
-                    json.dump(
-                        events,
-                        file,
-                        indent=2,
-                        ensure_ascii=False,
-                        default=str,
-                    )
-                else:
-                    file.writelines(
-                        json.dumps(record, ensure_ascii=False, default=str)
-                        + '\n'
-                        for record in events
-                    )
+            _write_events(events, Path(path))
         except OSError as exc:
             show_warning(f'Could not export activity log: {exc}')
+
+    def export(self, events, path, on_done: Callable[[], None] | None = None):
+        """Non-blocking write. If one is running, keep only the newest request."""
+        if not path:
+            return
+        request = (events, Path(path), on_done)
+        if self._busy:
+            self._pending = request  # replaces any older pending request
+            return
+
+        self._busy = True
+        worker = thread_worker(_write_events)(events, request[1])
+        # Signals are delivered on the GUI thread, so show_warning is safe here.
+        worker.errored.connect(
+            lambda exc: show_warning(f'Could not export activity log: {exc}')
+        )
+        if on_done:
+            worker.returned.connect(lambda _: on_done())
+        worker.finished.connect(self._on_finished)
+        worker.start()
+
+    def _on_finished(self) -> None:
+        self._busy = False
+        if self._pending is not None:
+            pending, self._pending = self._pending, None
+            self.export(*pending)
 
 
 class EventCollector:
