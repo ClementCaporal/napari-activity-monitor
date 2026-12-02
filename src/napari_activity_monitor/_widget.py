@@ -22,6 +22,10 @@ class ActivityMonitorWidget(QWidget):
         self.monitor = NapariActivityMonitor(self.viewer)
         self._build_ui()
 
+    def closeEvent(self, event):
+        self.monitor.close()
+        super().closeEvent(event)
+
     def _build_ui(self) -> None:
         self._pause_button = QPushButton('Pause')
         self._clear_button = QPushButton('Clear')

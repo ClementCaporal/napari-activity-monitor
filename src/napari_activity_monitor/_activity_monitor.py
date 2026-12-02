@@ -23,6 +23,9 @@ class NapariActivityMonitor:
         self.auto_save: bool = False
         self._next_id = 0
         self._paused = False
+        self._closed = False
+
+        self._viewer_event_pairs: list[tuple[Any, Callable]] = []
 
         # Subscriptions, kept so that they can be disconnected again.
         self._subscriptions: dict[
@@ -81,9 +84,9 @@ class NapariActivityMonitor:
             show_warning(f'Could not export activity log: {exc}')
 
     def _admit(self) -> bool:
-        """Record an event if the monitor is not paused."""
+        """Record an event if the monitor is active and not paused."""
 
-        return not self.pause
+        return not self._closed and not self.pause
 
     def _append(
         self,
@@ -142,6 +145,11 @@ class NapariActivityMonitor:
             emitter = getattr(layer_events, name, None)
             if emitter is not None:
                 emitter.connect(handler)
+                # self._viewer_event_pairs.append((emitter, handler))
+                self._subscriptions[id(layer_events)] = (
+                    layer_events,
+                    [(emitter, handler)],
+                )
 
     def _watch_layer(self, layer):
         self._watch(layer, 'layer', lambda: f'viewer.layers[{layer.name}]')
@@ -208,3 +216,13 @@ class NapariActivityMonitor:
         events, pairs = self._subscriptions.pop(id(owner), (None, []))
         for emitter, callback in pairs:
             emitter.disconnect(callback)
+
+    def close(self):
+        """Disconnect all event subscriptions."""
+        if self._closed:
+            return
+        for _, pairs in self._subscriptions.values():
+            for emitter, callback in pairs:
+                emitter.disconnect(callback)
+        self._subscriptions.clear()
+        self._closed = True
