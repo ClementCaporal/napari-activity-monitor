@@ -11,64 +11,71 @@ from napari.utils.notifications import show_warning
 from ._json_utils import _json_safe
 from ._utils import iter_emitters
 
+# on_event(name, display, source, attributes)
+OnEvent = Callable[[str, str, str, Callable[[], Mapping[str, Any]]], None]
 
-class NapariActivityMonitor:
-    """A class to monitor activity in a napari viewer."""
 
-    def __init__(self, viewer: 'napari.Viewer', max_events: int = 100):
-        self.viewer = viewer
-        self.max_events = max_events
-        self.event_log: deque = deque(maxlen=self.max_events)
-        self.export_path: str | None = None
-        self.auto_save: bool = False
+class EventStore:
+    """Bounded in-memory buffer: pause, clear, sequential IDs."""
+
+    def __init__(self, max_events: int = 10_000):
+        self.event_log: deque = deque(maxlen=max_events)
+        self.paused = False
+        self.closed = False
         self._next_id = 0
-        self._paused = False
-        self._closed = False
 
-        self._viewer_event_pairs: list[tuple[Any, Callable]] = []
+    def toggle_pause(self) -> None:
+        self.paused = not self.paused
 
-        # Subscriptions, kept so that they can be disconnected again.
-        self._subscriptions: dict[
-            int, tuple[Any, list[tuple[Any, Callable]]]
-        ] = {}
-
-        self._watch_viewer()
-
-    @property
-    def pause(self):
-        """Get the paused state of the monitor."""
-        return self._paused
-
-    def toggle_pause(self):
-        """Toggle the paused state of the monitor."""
-        self._paused = not self._paused
-
-    def clear_events(self):
-        """Clear the event log."""
+    def clear(self) -> None:
         self.event_log.clear()
 
-        if self.auto_save:
-            self.export_events(self.export_path)
+    def snapshot(self) -> list[dict[str, Any]]:
+        return list(self.event_log)
 
-    def export_events(self, path: str):
-        """Export the event log to a file.
+    def add(
+        self,
+        display: str,
+        source: str,
+        attributes: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None,
+    ) -> dict[str, Any] | None:
+        """Store an event; return it, or None if paused/closed."""
+        if self.closed or self.paused:
+            return None
 
-        Parameters
-        ----------
-        path : str
-            The path to the file where the event log will be saved.
-        """
+        try:
+            attrs = (
+                attributes() if callable(attributes) else (attributes or {})
+            )
+        except Exception as exc:  # noqa: BLE001
+            attrs = {'attribute_error': repr(exc)}
 
+        event = {
+            'id': self._next_id,
+            'timestamp': datetime.datetime.now().isoformat(timespec='seconds'),
+            'event': display,
+            'source': source,
+            'attributes': dict(attrs),
+        }
+        self._next_id += 1
+        self.event_log.append(event)
+        return event
+
+
+class EventExporter:
+    """Write events to disk as .json (array) or JSON Lines."""
+
+    @staticmethod
+    def export(events: list[dict[str, Any]], path: str | None) -> None:
         if not path:
             return
 
-        event_log = list(self.event_log)
         path = Path(path)
         try:
             with path.open('w', encoding='utf-8') as file:
                 if path.suffix.lower() == '.json':
                     json.dump(
-                        event_log,
+                        events,
                         file,
                         indent=2,
                         ensure_ascii=False,
@@ -78,66 +85,31 @@ class NapariActivityMonitor:
                     file.writelines(
                         json.dumps(record, ensure_ascii=False, default=str)
                         + '\n'
-                        for record in event_log
+                        for record in events
                     )
         except OSError as exc:
             show_warning(f'Could not export activity log: {exc}')
 
-    def _admit(self) -> bool:
-        """Record an event if the monitor is active and not paused."""
 
-        return not self._closed and not self.pause
+class EventCollector:
+    """Connect/disconnect napari event callbacks; forward to ``on_event``."""
 
-    def _append(
-        self,
-        name: str,
-        display: str,
-        source: str,
-        attributes: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None,
-    ) -> dict[str, Any]:
-        """Append a new event to the log."""
-        try:
-            attrs = (
-                attributes() if callable(attributes) else (attributes or {})
-            )
-        except Exception as exc:  # noqa: BLE001
-            attrs = {'attribute_error': repr(exc)}
+    def __init__(self, viewer: 'napari.Viewer', on_event: OnEvent):
+        self.viewer = viewer
+        self._on_event = on_event
 
-        event_id = self._next_id
-        self._next_id += 1
+        self._subscriptions: dict[
+            int, tuple[Any, list[tuple[Any, Callable]]]
+        ] = {}
+        self._watch_viewer()
 
-        event = {
-            'id': event_id,
-            'timestamp': datetime.datetime.now().isoformat(timespec='seconds'),
-            'event': display,
-            'source': source,
-            'attributes': dict(attrs),
-        }
-        self.event_log.append(event)
-
-        if self.auto_save:
-            self.export_events(self.export_path)
-
-        return event
-
-    def _record(
-        self,
-        name: str,
-        display: str,
-        source: str,
-        attributes: Any = None,
-    ) -> dict[str, Any] | None:
-        if not self._admit():
-            return None
-        return self._append(name, display, source, attributes)
-
-    def _watch_viewer(self):
-        # watch existing layers
+    # napari viewer/layer event wiring
+    def _watch_viewer(self) -> None:
         for layer in self.viewer.layers:
             self._watch_layer(layer)
 
-        # watch insertion and removal of layers
         layer_events = self.viewer.layers.events
+        pairs: list[tuple[Any, Callable]] = []
         for name, handler in (
             ('inserted', self._on_layer_inserted),
             ('removed', self._on_layer_removed),
@@ -145,13 +117,11 @@ class NapariActivityMonitor:
             emitter = getattr(layer_events, name, None)
             if emitter is not None:
                 emitter.connect(handler)
-                # self._viewer_event_pairs.append((emitter, handler))
-                self._subscriptions[id(layer_events)] = (
-                    layer_events,
-                    [(emitter, handler)],
-                )
+                pairs.append((emitter, handler))
 
-    def _watch_layer(self, layer):
+        self._subscriptions[id(layer_events)] = (layer_events, pairs)
+
+    def _watch_layer(self, layer) -> None:
         self._watch(layer, 'layer', lambda: f'viewer.layers[{layer.name}]')
 
     def _on_layer_inserted(self, event: Any) -> None:
@@ -164,65 +134,95 @@ class NapariActivityMonitor:
         if layer is not None:
             self._unwatch(layer)
 
-    def _record_napari_event(
-        self,
-        name: str,
-        emitter: Any,
-        event: Any,
-        args: tuple = (),
-    ) -> int | None:
-        event_type = str(getattr(event, 'type', None) or name)
-
-        def attributes():
-            attributes = {
-                name: _json_safe(value)
-                for name, value in getattr(event, '__dict__', {}).items()
-                if not name.startswith('_') and not callable(value)
-            }
-            return attributes
-
-        record = self._record(
-            name=name,
-            display=event_type,
-            source=str(emitter),
-            attributes=attributes,
-        )
-        return record['id'] if record else None
+    # generic watch/unwatch
 
     def _watch(self, owner: Any, kind: str, label: Callable[[], str]) -> None:
         """Subscribe to every event emitter of ``owner.events``."""
-
         events = getattr(owner, 'events', None)
         if events is None or id(owner) in self._subscriptions:
             return
 
-        subscriptions_pair: list[tuple[Any, Callable]] = []
-
-        for event_name, emitter in iter_emitters(owner.events):
+        pairs: list[tuple[Any, Callable]] = []
+        for event_name, emitter in iter_emitters(events):
 
             def callback(event, event_name=event_name):
-                self._record_napari_event(
-                    name=f'{kind}.{event_name}',
-                    emitter=label(),
-                    event=event,
-                )
+                self._forward(f'{kind}.{event_name}', label(), event)
 
             emitter.connect(callback)
-            subscriptions_pair.append((emitter, callback))
+            pairs.append((emitter, callback))
 
-        self._subscriptions[id(owner)] = (owner, subscriptions_pair)
+        self._subscriptions[id(owner)] = (owner, pairs)
 
     def _unwatch(self, owner: Any) -> None:
-        events, pairs = self._subscriptions.pop(id(owner), (None, []))
+        _, pairs = self._subscriptions.pop(id(owner), (None, []))
         for emitter, callback in pairs:
             emitter.disconnect(callback)
 
-    def close(self):
-        """Disconnect all event subscriptions."""
-        if self._closed:
-            return
+    def _forward(self, name: str, source: str, event: Any) -> None:
+        event_type = str(getattr(event, 'type', None) or name)
+
+        def attributes():
+            return {
+                key: _json_safe(value)
+                for key, value in getattr(event, '__dict__', {}).items()
+                if not key.startswith('_') and not callable(value)
+            }
+
+        self._on_event(name, event_type, source, attributes)
+
+    def close(self) -> None:
         for _, pairs in self._subscriptions.values():
             for emitter, callback in pairs:
                 emitter.disconnect(callback)
         self._subscriptions.clear()
-        self._closed = True
+
+
+class NapariActivityMonitor:
+    """Facade that wires collector -> store -> exporter.
+
+    Public API is unchanged from the previous version.
+    """
+
+    def __init__(self, viewer: 'napari.Viewer', max_events: int = 100):
+        self.viewer = viewer
+        self.max_events = max_events
+        self.export_path: str | None = None
+        self.auto_save: bool = False
+
+        self._store = EventStore(max_events)
+        self._exporter = EventExporter()
+        self._collector = EventCollector(viewer, self._on_event)
+
+    @property
+    def event_log(self) -> deque:
+        return self._store.event_log
+
+    @property
+    def pause(self) -> bool:
+        """Get the paused state of the monitor."""
+        return self._store.paused
+
+    def toggle_pause(self) -> None:
+        self._store.toggle_pause()
+
+    def clear_events(self) -> None:
+        self._store.clear()
+        self._maybe_autosave()
+
+    def export_events(self, path: str) -> None:
+        self._exporter.export(self._store.snapshot(), path)
+
+    def close(self) -> None:
+        """Disconnect all event subscriptions."""
+        if self._store.closed:
+            return
+        self._collector.close()
+        self._store.closed = True
+
+    def _on_event(self, name, display, source, attributes) -> None:
+        if self._store.add(display, source, attributes) is not None:
+            self._maybe_autosave()
+
+    def _maybe_autosave(self) -> None:
+        if self.auto_save:
+            self.export_events(self.export_path)
