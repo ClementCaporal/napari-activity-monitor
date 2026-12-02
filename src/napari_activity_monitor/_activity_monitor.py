@@ -1,13 +1,14 @@
 import datetime
 import json
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import napari
 from napari.utils.notifications import show_warning
 
+from ._json_utils import _json_safe
 from ._utils import iter_emitters
 
 
@@ -84,18 +85,30 @@ class NapariActivityMonitor:
 
         return not self.pause
 
-    def _append(self, name: str, source: str):
+    def _append(
+        self,
+        name: str,
+        display: str,
+        source: str,
+        attributes: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None,
+    ) -> dict[str, Any]:
         """Append a new event to the log."""
+        try:
+            attrs = (
+                attributes() if callable(attributes) else (attributes or {})
+            )
+        except Exception as exc:  # noqa: BLE001
+            attrs = {'attribute_error': repr(exc)}
+
         event_id = self._next_id
         self._next_id += 1
 
         event = {
             'id': event_id,
-            'timestamp': datetime.datetime.now().isoformat(
-                timespec='milliseconds'
-            ),
-            'name': name,
+            'timestamp': datetime.datetime.now().isoformat(timespec='seconds'),
+            'event': display,
             'source': source,
+            'attributes': dict(attrs),
         }
         self.event_log.append(event)
 
@@ -107,11 +120,13 @@ class NapariActivityMonitor:
     def _record(
         self,
         name: str,
+        display: str,
         source: str,
+        attributes: Any = None,
     ) -> dict[str, Any] | None:
         if not self._admit():
             return None
-        return self._append(name, source)
+        return self._append(name, display, source, attributes)
 
     def _watch_viewer(self):
         # watch existing layers
@@ -141,6 +156,31 @@ class NapariActivityMonitor:
         if layer is not None:
             self._unwatch(layer)
 
+    def _record_napari_event(
+        self,
+        name: str,
+        emitter: Any,
+        event: Any,
+        args: tuple = (),
+    ) -> int | None:
+        event_type = str(getattr(event, 'type', None) or name)
+
+        def attributes():
+            attributes = {
+                name: _json_safe(value)
+                for name, value in getattr(event, '__dict__', {}).items()
+                if not name.startswith('_') and not callable(value)
+            }
+            return attributes
+
+        record = self._record(
+            name=name,
+            display=event_type,
+            source=str(emitter),
+            attributes=attributes,
+        )
+        return record['id'] if record else None
+
     def _watch(self, owner: Any, kind: str, label: Callable[[], str]) -> None:
         """Subscribe to every event emitter of ``owner.events``."""
 
@@ -153,7 +193,11 @@ class NapariActivityMonitor:
         for event_name, emitter in iter_emitters(owner.events):
 
             def callback(event, event_name=event_name):
-                self._record(event_name, label())
+                self._record_napari_event(
+                    name=f'{kind}.{event_name}',
+                    emitter=label(),
+                    event=event,
+                )
 
             emitter.connect(callback)
             subscriptions_pair.append((emitter, callback))
