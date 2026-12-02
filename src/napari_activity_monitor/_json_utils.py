@@ -12,7 +12,11 @@ def _truncate(text: str, limit: int) -> str:
 
 
 def _json_safe(
-    value: Any, max_string_length: int = 300, _depth: int = 0
+    value: Any,
+    max_string_length: int = 300,
+    _depth: int = 0,
+    array_limit: int = 50,
+    mapping_limit: int = 50,
 ) -> Any:
     """Convert a value into a compact, JSON-serializable object."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -40,12 +44,12 @@ def _json_safe(
         if isinstance(value, Mapping):
             return {
                 str(k): _json_safe(v, max_string_length, _depth + 1)
-                for k, v in islice(value.items(), 50)
+                for k, v in islice(value.items(), mapping_limit)
             }
         if isinstance(value, (list, tuple, set, frozenset)):
             return [
                 _json_safe(v, max_string_length, _depth + 1)
-                for v in islice(value, 50)
+                for v in islice(value, array_limit)
             ]
         # napari layers are best identified by type and name.
         if type(value).__module__.startswith('napari.layers') and hasattr(
