@@ -10,6 +10,7 @@ from typing import Any
 import napari
 from napari.qt.threading import thread_worker
 from napari.utils.notifications import show_warning
+from qtpy.QtCore import QTimer
 
 from ._json_utils import _json_safe
 from ._utils import iter_emitters
@@ -221,11 +222,21 @@ class NapariActivityMonitor:
     Public API is unchanged from the previous version.
     """
 
-    def __init__(self, viewer: 'napari.Viewer', max_events: int = 10_000):
+    def __init__(
+        self,
+        viewer: 'napari.Viewer',
+        max_events: int = 10_000,
+        autosave_interval_ms: int = 500,
+    ):
         self.viewer = viewer
         self.max_events = max_events
         self.export_path: str | None = None
+
         self.auto_save: bool = False
+        self._autosave_timer = QTimer()
+        self._autosave_timer.setSingleShot(True)
+        self._autosave_timer.setInterval(autosave_interval_ms)
+        self._autosave_timer.timeout.connect(self._autosave_now)
 
         self._store = EventStore(max_events)
         self._exporter = EventExporter()
@@ -256,11 +267,27 @@ class NapariActivityMonitor:
             return
         self._collector.close()
         self._store.closed = True
+        self._autosave_timer.stop()
+
+        if self.auto_save and self.export_path:
+            self._exporter.export_sync(
+                self._store.snapshot(), self.export_path
+            )
 
     def _on_event(self, display, source, attributes) -> None:
         if self._store.add(display, source, attributes) is not None:
             self._maybe_autosave()
 
     def _maybe_autosave(self) -> None:
-        if self.auto_save:
+        # Throttle (not debounce): at most one write per interval, even
+        # during a continuous stream of events.
+        if (
+            self.auto_save
+            and self.export_path
+            and not self._autosave_timer.isActive()
+        ):
+            self._autosave_timer.start()
+
+    def _autosave_now(self) -> None:
+        if not self._store.closed:
             self.export_events(self.export_path)
