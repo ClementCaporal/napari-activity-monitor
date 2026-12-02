@@ -168,7 +168,7 @@ class EventCollector:
                 if not key.startswith('_') and not callable(value)
             }
 
-        self._on_event(name, event_type, source, attributes)
+        self._on_event(event_type, source, attributes)
 
     def close(self) -> None:
         for _, pairs in self._subscriptions.values():
@@ -183,7 +183,7 @@ class NapariActivityMonitor:
     Public API is unchanged from the previous version.
     """
 
-    def __init__(self, viewer: 'napari.Viewer', max_events: int = 100):
+    def __init__(self, viewer: 'napari.Viewer', max_events: int = 10_000):
         self.viewer = viewer
         self.max_events = max_events
         self.export_path: str | None = None
@@ -219,7 +219,7 @@ class NapariActivityMonitor:
         self._collector.close()
         self._store.closed = True
 
-    def _on_event(self, name, display, source, attributes) -> None:
+    def _on_event(self, display, source, attributes) -> None:
         if self._store.add(display, source, attributes) is not None:
             self._maybe_autosave()
 
