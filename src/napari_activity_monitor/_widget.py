@@ -39,7 +39,7 @@ class ActivityMonitorWidget(QWidget):
         self._pause_button.clicked.connect(self._toggle_pause)
         self._clear_button.clicked.connect(self.monitor.clear_events)
         self._export_button.clicked.connect(self._export_events)
-        self._export_path.textChanged.connect(self._on_export_path_changed)
+        self._export_path.editingFinished.connect(self._on_export_path_changed)
         self._auto_save_checkbox.stateChanged.connect(self.update_auto_save)
 
         controls = QHBoxLayout()

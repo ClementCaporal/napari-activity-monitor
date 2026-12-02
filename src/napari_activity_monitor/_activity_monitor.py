@@ -1,12 +1,16 @@
 import datetime
 import json
+import os
+import tempfile
 from collections import deque
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import napari
+from napari.qt.threading import thread_worker
 from napari.utils.notifications import show_warning
+from qtpy.QtCore import QTimer
 
 from ._json_utils import _json_safe
 from ._utils import iter_emitters
@@ -62,33 +66,68 @@ class EventStore:
         return event
 
 
+def _write_events(events: list[dict[str, Any]], path: Path) -> None:
+    """Thread-safe: touches only its arguments. Atomic via temp file + replace."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as file:
+            if path.suffix.lower() == '.json':
+                json.dump(
+                    events, file, indent=2, ensure_ascii=False, default=str
+                )
+            else:
+                file.writelines(
+                    json.dumps(r, ensure_ascii=False, default=str) + '\n'
+                    for r in events
+                )
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 class EventExporter:
-    """Write events to disk as .json (array) or JSON Lines."""
+    """Write events to disk without blocking the GUI thread."""
+
+    def __init__(self):
+        self._busy = False
+        self._pending: tuple | None = None  # latest request only (coalesced)
 
     @staticmethod
-    def export(events: list[dict[str, Any]], path: str | None) -> None:
+    def export_sync(events: list[dict[str, Any]], path: str | None) -> None:
+        """Blocking write, e.g. for a final flush on close."""
         if not path:
             return
-
-        path = Path(path)
         try:
-            with path.open('w', encoding='utf-8') as file:
-                if path.suffix.lower() == '.json':
-                    json.dump(
-                        events,
-                        file,
-                        indent=2,
-                        ensure_ascii=False,
-                        default=str,
-                    )
-                else:
-                    file.writelines(
-                        json.dumps(record, ensure_ascii=False, default=str)
-                        + '\n'
-                        for record in events
-                    )
+            _write_events(events, Path(path))
         except OSError as exc:
             show_warning(f'Could not export activity log: {exc}')
+
+    def export(self, events, path, on_done: Callable[[], None] | None = None):
+        """Non-blocking write. If one is running, keep only the newest request."""
+        if not path:
+            return
+        request = (events, Path(path), on_done)
+        if self._busy:
+            self._pending = request  # replaces any older pending request
+            return
+
+        self._busy = True
+        worker = thread_worker(_write_events)(events, request[1])
+        # Signals are delivered on the GUI thread, so show_warning is safe here.
+        worker.errored.connect(
+            lambda exc: show_warning(f'Could not export activity log: {exc}')
+        )
+        if on_done:
+            worker.returned.connect(lambda _: on_done())
+        worker.finished.connect(self._on_finished)
+        worker.start()
+
+    def _on_finished(self) -> None:
+        self._busy = False
+        if self._pending is not None:
+            pending, self._pending = self._pending, None
+            self.export(*pending)
 
 
 class EventCollector:
@@ -168,7 +207,7 @@ class EventCollector:
                 if not key.startswith('_') and not callable(value)
             }
 
-        self._on_event(name, event_type, source, attributes)
+        self._on_event(event_type, source, attributes)
 
     def close(self) -> None:
         for _, pairs in self._subscriptions.values():
@@ -183,11 +222,21 @@ class NapariActivityMonitor:
     Public API is unchanged from the previous version.
     """
 
-    def __init__(self, viewer: 'napari.Viewer', max_events: int = 100):
+    def __init__(
+        self,
+        viewer: 'napari.Viewer',
+        max_events: int = 10_000,
+        autosave_interval_ms: int = 500,
+    ):
         self.viewer = viewer
         self.max_events = max_events
         self.export_path: str | None = None
+
         self.auto_save: bool = False
+        self._autosave_timer = QTimer()
+        self._autosave_timer.setSingleShot(True)
+        self._autosave_timer.setInterval(autosave_interval_ms)
+        self._autosave_timer.timeout.connect(self._autosave_now)
 
         self._store = EventStore(max_events)
         self._exporter = EventExporter()
@@ -218,11 +267,27 @@ class NapariActivityMonitor:
             return
         self._collector.close()
         self._store.closed = True
+        self._autosave_timer.stop()
 
-    def _on_event(self, name, display, source, attributes) -> None:
+        if self.auto_save and self.export_path:
+            self._exporter.export_sync(
+                self._store.snapshot(), self.export_path
+            )
+
+    def _on_event(self, display, source, attributes) -> None:
         if self._store.add(display, source, attributes) is not None:
             self._maybe_autosave()
 
     def _maybe_autosave(self) -> None:
-        if self.auto_save:
+        # Throttle (not debounce): at most one write per interval, even
+        # during a continuous stream of events.
+        if (
+            self.auto_save
+            and self.export_path
+            and not self._autosave_timer.isActive()
+        ):
+            self._autosave_timer.start()
+
+    def _autosave_now(self) -> None:
+        if not self._store.closed:
             self.export_events(self.export_path)

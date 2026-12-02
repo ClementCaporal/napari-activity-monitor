@@ -74,7 +74,7 @@ def test_clear_events(make_napari_viewer):
     assert len(monitor.event_log) == 0
 
 
-def test_auto_save(make_napari_viewer, tmp_path):
+def test_auto_save(make_napari_viewer, tmp_path, qtbot):
     viewer = make_napari_viewer()
     monitor = NapariActivityMonitor(viewer)
 
@@ -86,13 +86,14 @@ def test_auto_save(make_napari_viewer, tmp_path):
     # Add a layer to trigger an event and auto-save
     viewer.add_points()
 
+    qtbot.waitUntil(export_path.exists, timeout=5000)
     assert export_path.exists()
     with open(export_path) as f:
         lines = f.readlines()
         assert len(lines) > 0
 
 
-def test_export_events(make_napari_viewer, tmp_path):
+def test_export_events(make_napari_viewer, tmp_path, qtbot):
     viewer = make_napari_viewer()
     monitor = NapariActivityMonitor(viewer)
 
@@ -103,6 +104,7 @@ def test_export_events(make_napari_viewer, tmp_path):
     export_path = tmp_path / 'exported_activity_log.jsonl'
     monitor.export_events(str(export_path))
 
+    qtbot.waitUntil(export_path.exists, timeout=5000)
     assert export_path.exists()
     with open(export_path) as f:
         lines = f.readlines()
