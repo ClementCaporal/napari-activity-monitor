@@ -12,6 +12,7 @@ from napari.qt.threading import thread_worker
 from napari.utils.notifications import show_warning
 from qtpy.QtCore import QTimer
 
+from ._activity_hierarchy import classify
 from ._json_utils import _json_safe
 from ._utils import iter_emitters
 
@@ -42,6 +43,7 @@ class EventStore:
         display: str,
         source: str,
         attributes: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None,
+        category: tuple[str, str] = ('Other', 'Other'),
     ) -> dict[str, Any] | None:
         """Store an event; return it, or None if paused/closed."""
         if self.closed or self.paused:
@@ -60,6 +62,7 @@ class EventStore:
             'event': display,
             'source': source,
             'attributes': dict(attrs),
+            'category': category,
         }
         self._next_id += 1
         self.event_log.append(event)
@@ -185,7 +188,7 @@ class EventCollector:
         for event_name, emitter in iter_emitters(events):
 
             def callback(event, event_name=event_name):
-                self._forward(f'{kind}.{event_name}', label(), event)
+                self._forward(kind, event_name, label(), event)
 
             emitter.connect(callback)
             pairs.append((emitter, callback))
@@ -197,9 +200,9 @@ class EventCollector:
         for emitter, callback in pairs:
             emitter.disconnect(callback)
 
-    def _forward(self, name: str, source: str, event: Any) -> None:
-        event_type = str(getattr(event, 'type', None) or name)
-
+    def _forward(
+        self, kind: str, event_name: str, source: str, event: Any
+    ) -> None:
         def attributes():
             return {
                 key: _json_safe(value)
@@ -207,7 +210,12 @@ class EventCollector:
                 if not key.startswith('_') and not callable(value)
             }
 
-        self._on_event(event_type, source, attributes)
+        self._on_event(
+            f'{kind}.{event_name}',
+            source,
+            attributes,
+            classify(kind, event_name),
+        )
 
     def close(self) -> None:
         for _, pairs in self._subscriptions.values():
@@ -274,8 +282,10 @@ class NapariActivityMonitor:
                 self._store.snapshot(), self.export_path
             )
 
-    def _on_event(self, display, source, attributes) -> None:
-        if self._store.add(display, source, attributes) is not None:
+    def _on_event(
+        self, kind: str, event_name: str, source: str, event: Any
+    ) -> None:
+        if self._store.add(kind, event_name, source, event) is not None:
             self._maybe_autosave()
 
     def _maybe_autosave(self) -> None:
