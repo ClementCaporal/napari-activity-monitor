@@ -13,8 +13,9 @@ from napari.qt.threading import thread_worker
 from napari.utils.notifications import show_warning
 from qtpy.QtCore import QTimer
 
+from ._activity_filter import EventFilter
 from ._json_utils import _json_safe
-from ._utils import iter_emitters
+from ._utils import build_emitter_key, iter_emitters
 
 # on_event(name, display, source, attributes)
 OnEvent = Callable[[str, str, str, Callable[[], Mapping[str, Any]]], None]
@@ -161,9 +162,17 @@ class _Source:
 class EventCollector:
     """Connect/disconnect napari event callbacks; forward to ``on_event``."""
 
-    def __init__(self, viewer: 'napari.Viewer', on_event: OnEvent):
+    def __init__(
+        self,
+        viewer: 'napari.Viewer',
+        on_event: OnEvent,
+        event_filter: EventFilter | None = None,
+    ):
         self.viewer = viewer
         self._on_event = on_event
+        self._event_filter = event_filter or EventFilter(
+            allowed=[]
+        )  # default to no filtering
 
         self._sources: dict[
             int, _Source
@@ -172,6 +181,22 @@ class EventCollector:
             tuple[Any, Callable]
         ] = []  # (emitter, handler) for viewer/layer events we connect to
 
+        self._watch_viewer()
+
+    @property
+    def event_filter(self) -> EventFilter:
+        return self._event_filter
+
+    @event_filter.setter
+    def event_filter(self, new_filter: EventFilter) -> None:
+        self._event_filter = new_filter
+        for source in self._sources.values():
+            for event in source.events.values():
+                if new_filter.matches(event.key):
+                    event.connect()
+                else:
+                    event.disconnect()
+            self._unwatch(source.owner)
         self._watch_viewer()
 
     # napari viewer/layer event wiring
@@ -242,10 +267,13 @@ class EventCollector:
         for event_name, emitter in iter_emitters(events):
 
             def callback(event, event_name=event_name):
-                self._forward(f'{kind}.{event_name}', label(), event)
+                key = build_emitter_key(label(), event_name)
+                self._forward(key, label(), event)
 
-            event = _Event(f'{label()}.{event_name}', emitter, callback)
-            event.connect()
+            key = build_emitter_key(label(), event_name)
+            event = _Event(key, emitter, callback)
+            if self._event_filter.matches(key):
+                event.connect()
             events_dict[event_name] = event
 
         self._sources[id(owner)] = _Source(owner, events_dict)
@@ -289,6 +317,7 @@ class NapariActivityMonitor:
         viewer: 'napari.Viewer',
         max_events: int = 10_000,
         autosave_interval_ms: int = 500,
+        event_filter: EventFilter | None = None,
     ):
         self.viewer = viewer
         self.max_events = max_events
@@ -302,7 +331,9 @@ class NapariActivityMonitor:
 
         self._store = EventStore(max_events)
         self._exporter = EventExporter()
-        self._collector = EventCollector(viewer, self._on_event)
+        self._collector = EventCollector(
+            viewer, self._on_event, event_filter=event_filter
+        )
 
     @property
     def auto_save(self) -> bool:
@@ -319,6 +350,14 @@ class NapariActivityMonitor:
     @property
     def event_log(self) -> deque:
         return self._store.event_log
+
+    @property
+    def event_filter(self) -> EventFilter:
+        return self._collector.event_filter
+
+    @event_filter.setter
+    def event_filter(self, new_filter: EventFilter) -> None:
+        self._collector.event_filter = new_filter
 
     @property
     def pause(self) -> bool:
