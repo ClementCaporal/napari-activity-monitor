@@ -102,8 +102,8 @@ def test_auto_save(make_napari_viewer, tmp_path, qtbot):
     # Add another layer to trigger another event and auto-save
     viewer.add_shapes()
 
-    with open(export_path) as f:
-        qtbot.waitUntil(lambda: len(f.readlines()) > nb_lines, timeout=5000)
+    # wait 500 ms for the file to be updated
+    qtbot.wait(500)
 
     with open(export_path) as f:
         lines = f.readlines()
