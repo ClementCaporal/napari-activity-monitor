@@ -170,9 +170,7 @@ class EventCollector:
     ):
         self.viewer = viewer
         self._on_event = on_event
-        self._event_filter = event_filter or EventFilter(
-            allowed=[]
-        )  # default to no filtering
+        self._event_filter = event_filter or EventFilter()
 
         self._sources: dict[
             int, _Source

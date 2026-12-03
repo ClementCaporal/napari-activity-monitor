@@ -95,6 +95,14 @@ class EventFilter:
     preset: Preset
     overrides: tuple[Rule, ...] = ()
 
+    def __init__(
+        self, preset: Preset | str = 'default', overrides: Iterable[Rule] = ()
+    ):
+        if isinstance(preset, str):
+            preset = BUILTIN_PRESETS[preset]
+        object.__setattr__(self, 'preset', preset)
+        object.__setattr__(self, 'overrides', tuple(overrides))
+
     @property
     def name(self) -> str:
         """Return the name of the preset."""
