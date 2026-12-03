@@ -63,6 +63,7 @@ class EventStore:
         }
         self._next_id += 1
         self.event_log.append(event)
+        print(f'Event added: {event}')  # Debug print
         return event
 
 
@@ -144,6 +145,31 @@ class EventCollector:
 
     # napari viewer/layer event wiring
     def _watch_viewer(self) -> None:
+        """Subscribe to every event emitter of the viewer and its layers."""
+
+        # this list is not exhaustive; we can add more as needed, open a PR to napari if you find missing events
+        # We might want to consider a recursive approach to watch all nested objects, but for now we will watch the main ones.
+        self._watch(self.viewer, 'viewer', lambda: 'viewer')
+        self._watch(self.viewer.dims, 'dims', lambda: 'viewer.dims')
+        self._watch(self.viewer.canvas, 'canvas', lambda: 'viewer.canvas')
+        self._watch(self.viewer.cursor, 'cursor', lambda: 'viewer.cursor')
+        self._watch(self.viewer.tooltip, 'tooltip', lambda: 'viewer.tooltip')
+        self._watch(self.viewer.scene, 'scene', lambda: 'viewer.scene')
+        self._watch(
+            self.viewer.scene.camera, 'camera', lambda: 'viewer.scene.camera'
+        )
+        self._watch(
+            self.viewer.scene.overlays,
+            'overlays',
+            lambda: 'viewer.scene.overlays',
+        )
+        self._watch(self.viewer.layers, 'layers', lambda: 'viewer.layers')
+        self._watch(
+            self.viewer.layers.selection,
+            'layers',
+            lambda: 'viewer.layers.selection',
+        )
+
         for layer in self.viewer.layers:
             self._watch_layer(layer)
 
@@ -161,7 +187,10 @@ class EventCollector:
         self._subscriptions[id(layer_events)] = (layer_events, pairs)
 
     def _watch_layer(self, layer) -> None:
-        self._watch(layer, 'layer', lambda: f'viewer.layers[{layer.name}]')
+        layer_type = type(layer).__name__
+        self._watch(
+            layer, 'layer', lambda: f'viewer.layers.{layer_type}[{layer.name}]'
+        )
 
     def _on_layer_inserted(self, event: Any) -> None:
         layer = getattr(event, 'value', None)
@@ -232,7 +261,7 @@ class NapariActivityMonitor:
         self.max_events = max_events
         self.export_path: str | None = None
 
-        self.auto_save: bool = False
+        self._auto_save: bool = False
         self._autosave_timer = QTimer()
         self._autosave_timer.setSingleShot(True)
         self._autosave_timer.setInterval(autosave_interval_ms)
@@ -241,6 +270,18 @@ class NapariActivityMonitor:
         self._store = EventStore(max_events)
         self._exporter = EventExporter()
         self._collector = EventCollector(viewer, self._on_event)
+
+    @property
+    def auto_save(self) -> bool:
+        return self._auto_save
+
+    @auto_save.setter
+    def auto_save(self, value: bool) -> None:
+        self._auto_save = value
+        if self._auto_save and self.export_path:
+            self._maybe_autosave()
+        else:
+            self._autosave_timer.stop()
 
     @property
     def event_log(self) -> deque:
@@ -259,6 +300,7 @@ class NapariActivityMonitor:
         self._maybe_autosave()
 
     def export_events(self, path: str) -> None:
+        self.export_path = path
         self._exporter.export(self._store.snapshot(), path)
 
     def close(self) -> None:
