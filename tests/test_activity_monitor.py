@@ -90,7 +90,24 @@ def test_auto_save(make_napari_viewer, tmp_path, qtbot):
     assert export_path.exists()
     with open(export_path) as f:
         lines = f.readlines()
-        assert len(lines) > 0
+        nb_lines = len(lines)
+        assert nb_lines > 0
+
+    # wait a bit and check that the file has not changed (no new events)
+    qtbot.wait(1000)
+    with open(export_path) as f:
+        lines_after_wait = f.readlines()
+        assert len(lines_after_wait) == nb_lines
+
+    # Add another layer to trigger another event and auto-save
+    viewer.add_shapes()
+
+    with open(export_path) as f:
+        qtbot.waitUntil(lambda: len(f.readlines()) > nb_lines, timeout=5000)
+
+    with open(export_path) as f:
+        lines = f.readlines()
+        assert len(lines) > nb_lines
 
 
 def test_export_events(make_napari_viewer, tmp_path, qtbot):
