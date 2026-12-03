@@ -4,6 +4,7 @@ import os
 import tempfile
 from collections import deque
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -131,6 +132,32 @@ class EventExporter:
             self.export(*pending)
 
 
+@dataclass
+class _Event:
+    key: str
+    emitter: Any
+    callback: Callable
+    connected: bool = False
+
+    def connect(self) -> None:
+        if not self.connected:
+            self.emitter.connect(self.callback)
+            self.connected = True
+
+    def disconnect(self) -> None:
+        if self.connected:
+            self.emitter.disconnect(self.callback)
+            self.connected = False
+
+
+@dataclass
+class _Source:
+    """A source of events, e.g. a viewer or layer."""
+
+    owner: Any
+    events: dict[str, _Event]
+
+
 class EventCollector:
     """Connect/disconnect napari event callbacks; forward to ``on_event``."""
 
@@ -138,9 +165,13 @@ class EventCollector:
         self.viewer = viewer
         self._on_event = on_event
 
-        self._subscriptions: dict[
-            int, tuple[Any, list[tuple[Any, Callable]]]
-        ] = {}
+        self._sources: dict[
+            int, _Source
+        ] = {}  # all event sources we are currently watching, keyed by id(owner)
+        self._internal: list[
+            tuple[Any, Callable]
+        ] = []  # (emitter, handler) for viewer/layer events we connect to
+
         self._watch_viewer()
 
     # napari viewer/layer event wiring
@@ -174,7 +205,6 @@ class EventCollector:
             self._watch_layer(layer)
 
         layer_events = self.viewer.layers.events
-        pairs: list[tuple[Any, Callable]] = []
         for name, handler in (
             ('inserted', self._on_layer_inserted),
             ('removed', self._on_layer_removed),
@@ -182,9 +212,7 @@ class EventCollector:
             emitter = getattr(layer_events, name, None)
             if emitter is not None:
                 emitter.connect(handler)
-                pairs.append((emitter, handler))
-
-        self._subscriptions[id(layer_events)] = (layer_events, pairs)
+                self._internal.append((emitter, handler))
 
     def _watch_layer(self, layer) -> None:
         layer_type = type(layer).__name__
@@ -207,24 +235,26 @@ class EventCollector:
     def _watch(self, owner: Any, kind: str, label: Callable[[], str]) -> None:
         """Subscribe to every event emitter of ``owner.events``."""
         events = getattr(owner, 'events', None)
-        if events is None or id(owner) in self._subscriptions:
+        if events is None or id(owner) in self._sources:
             return
 
-        pairs: list[tuple[Any, Callable]] = []
+        events_dict: dict[str, _Event] = {}
         for event_name, emitter in iter_emitters(events):
 
             def callback(event, event_name=event_name):
                 self._forward(f'{kind}.{event_name}', label(), event)
 
-            emitter.connect(callback)
-            pairs.append((emitter, callback))
+            event = _Event(f'{label()}.{event_name}', emitter, callback)
+            event.connect()
+            events_dict[event_name] = event
 
-        self._subscriptions[id(owner)] = (owner, pairs)
+        self._sources[id(owner)] = _Source(owner, events_dict)
 
     def _unwatch(self, owner: Any) -> None:
-        _, pairs = self._subscriptions.pop(id(owner), (None, []))
-        for emitter, callback in pairs:
-            emitter.disconnect(callback)
+        sources = self._sources.pop(id(owner), None)
+        if sources is not None:
+            for event in sources.events.values():
+                event.disconnect()
 
     def _forward(self, name: str, source: str, event: Any) -> None:
         event_type = str(getattr(event, 'type', None) or name)
@@ -239,10 +269,13 @@ class EventCollector:
         self._on_event(event_type, source, attributes)
 
     def close(self) -> None:
-        for _, pairs in self._subscriptions.values():
-            for emitter, callback in pairs:
-                emitter.disconnect(callback)
-        self._subscriptions.clear()
+        """Disconnect all event subscriptions."""
+        for source in list(self._sources.values()):
+            self._unwatch(source.owner)
+        self._sources.clear()
+        for emitter, handler in self._internal:
+            emitter.disconnect(handler)
+        self._internal.clear()
 
 
 class NapariActivityMonitor:
