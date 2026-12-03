@@ -194,8 +194,6 @@ class EventCollector:
                     event.connect()
                 else:
                     event.disconnect()
-            self._unwatch(source.owner)
-        self._watch_viewer()
 
     # napari viewer/layer event wiring
     def _watch_viewer(self) -> None:
