@@ -147,3 +147,14 @@ def test_filter_events(make_napari_viewer):
     # Check that only events matching the filter are recorded
     for event in monitor.event_log:
         assert event['source'].startswith('viewer.dims')
+
+
+def test_available_events(make_napari_viewer):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    available = monitor.available_events()
+
+    assert isinstance(available, dict)
+    assert 'viewer' in available
+    assert isinstance(available['viewer'], list)
