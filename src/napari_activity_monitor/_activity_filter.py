@@ -57,10 +57,10 @@ class Preset:
 
 
 BUILTIN_PRESETS: dict[str, Preset] = {
-    'default': Preset(
-        name='default',
+    'All': Preset(
+        name='All',
         rules=(Rule(pattern='.*', exact=False, allow=True),),
-        description='The default preset for filtering events.',
+        description='A preset that allows all events.',
     ),
     'navigation': Preset(
         name='navigation',
@@ -85,6 +85,11 @@ BUILTIN_PRESETS: dict[str, Preset] = {
         ),
         description='A preset for filtering editing events.',
     ),
+    'None': Preset(
+        name='None',
+        rules=(),
+        description='A preset that allows no events.',
+    ),
 }
 
 
@@ -96,7 +101,7 @@ class EventFilter:
     overrides: tuple[Rule, ...] = ()
 
     def __init__(
-        self, preset: Preset | str = 'default', overrides: Iterable[Rule] = ()
+        self, preset: Preset | str = 'All', overrides: Iterable[Rule] = ()
     ):
         if isinstance(preset, str):
             preset = BUILTIN_PRESETS[preset]
@@ -131,5 +136,15 @@ class EventFilter:
         return self.add_override(Rule(pattern, exact, allow))
 
     def add_override(self, rule: Rule) -> EventFilter:
-        """Return a new filter with the given override added."""
-        return EventFilter(self.preset, self.overrides + (rule,))
+        kept = tuple(
+            r
+            for r in self.overrides
+            if not (rule.exact and r.exact and r.pattern == rule.pattern)
+        )
+        return EventFilter(self.preset, kept + (rule,))
+
+    def add_overrides(self, rules: Iterable[Rule]) -> EventFilter:
+        flt = self
+        for rule in rules:
+            flt = flt.add_override(rule)
+        return flt
