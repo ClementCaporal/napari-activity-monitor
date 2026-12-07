@@ -10,6 +10,7 @@ from typing import Any
 
 import napari
 from napari.qt.threading import thread_worker
+from napari.utils.events import EmitterGroup
 from napari.utils.notifications import show_warning
 from qtpy.QtCore import QTimer
 
@@ -65,7 +66,6 @@ class EventStore:
         }
         self._next_id += 1
         self.event_log.append(event)
-        print(f'Event added: {event}')  # Debug print
         return event
 
 
@@ -327,6 +327,7 @@ class NapariActivityMonitor:
         self.viewer = viewer
         self.max_events = max_events
         self.export_path: str | None = None
+        self.events = EmitterGroup(source=self, updated=None)
 
         self._auto_save: bool = False
         self._autosave_timer = QTimer()
@@ -375,6 +376,7 @@ class NapariActivityMonitor:
     def clear_events(self) -> None:
         self._store.clear()
         self._maybe_autosave()
+        self.events.updated()
 
     def export_events(self, path: str) -> None:
         self.export_path = path
@@ -390,6 +392,7 @@ class NapariActivityMonitor:
         self._collector.close()
         self._store.closed = True
         self._autosave_timer.stop()
+        self.events.disconnect()
 
         if self.auto_save and self.export_path:
             self._exporter.export_sync(
@@ -399,6 +402,7 @@ class NapariActivityMonitor:
     def _on_event(self, display, source, attributes) -> None:
         if self._store.add(display, source, attributes) is not None:
             self._maybe_autosave()
+            self.events.updated()
 
     def _maybe_autosave(self) -> None:
         # Throttle (not debounce): at most one write per interval, even
