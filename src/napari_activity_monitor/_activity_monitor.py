@@ -272,10 +272,10 @@ class EventCollector:
         for event_name, emitter in iter_emitters(events):
 
             def callback(event, event_name=event_name):
-                key = build_emitter_key(label(), event_name)
+                key = build_emitter_key(kind, event_name)
                 self._forward(key, label(), event)
 
-            key = build_emitter_key(label(), event_name)
+            key = build_emitter_key(kind, event_name)
             event = _Event(event_name, key, emitter, callback)
             if self._event_filter.matches(key):
                 event.connect()
