@@ -30,6 +30,12 @@ Other repo might also be of interest if you want to record user interactions in 
 
 ## Installation
 
+Quick test of the plugin can be done by running napari with the plugin enabled:
+
+```bash
+uv run --with 'napari-activity-monitor[all]' napari --with napari-activity-monitor
+```
+
 You can install `napari-activity-monitor` via [pip]:
 
 ```bash
@@ -40,12 +46,6 @@ If napari is not already installed, you can install `napari-activity-monitor` wi
 
 ```bash
 pip install "napari-activity-monitor[all]"
-```
-
-Quick test of the plugin can be done by running napari with the plugin enabled:
-
-```bash
-uv run --with 'napari-activity-monitor[all]' napari --with napari-activity-monitor
 ```
 
 
