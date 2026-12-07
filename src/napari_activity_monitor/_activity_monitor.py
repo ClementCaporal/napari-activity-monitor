@@ -135,6 +135,7 @@ class EventExporter:
 
 @dataclass
 class _Event:
+    name: str
     key: str
     emitter: Any
     callback: Callable
@@ -156,6 +157,7 @@ class _Source:
     """A source of events, e.g. a viewer or layer."""
 
     owner: Any
+    label: Callable[[], str]
     events: dict[str, _Event]
 
 
@@ -194,6 +196,13 @@ class EventCollector:
                     event.connect()
                 else:
                     event.disconnect()
+
+    def available_events(self) -> dict[str, list[tuple[str, str]]]:
+        """source label -> [(event_name, key), ...], whether connected or not."""
+        return {
+            src.label(): [(e.name, e.key) for e in src.events.values()]
+            for src in self._sources.values()
+        }
 
     # napari viewer/layer event wiring
     def _watch_viewer(self) -> None:
@@ -267,12 +276,12 @@ class EventCollector:
                 self._forward(key, label(), event)
 
             key = build_emitter_key(label(), event_name)
-            event = _Event(key, emitter, callback)
+            event = _Event(event_name, key, emitter, callback)
             if self._event_filter.matches(key):
                 event.connect()
             events_dict[event_name] = event
 
-        self._sources[id(owner)] = _Source(owner, events_dict)
+        self._sources[id(owner)] = _Source(owner, label, events_dict)
 
     def _unwatch(self, owner: Any) -> None:
         sources = self._sources.pop(id(owner), None)
@@ -370,6 +379,9 @@ class NapariActivityMonitor:
     def export_events(self, path: str) -> None:
         self.export_path = path
         self._exporter.export(self._store.snapshot(), path)
+
+    def available_events(self):
+        return self._collector.available_events()
 
     def close(self) -> None:
         """Disconnect all event subscriptions."""
