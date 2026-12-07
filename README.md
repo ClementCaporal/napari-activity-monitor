@@ -8,15 +8,13 @@
 [![napari hub](https://img.shields.io/endpoint?url=https://api.napari-hub.org/shields/napari-activity-monitor)](https://napari-hub.org/plugins/napari-activity-monitor)
 [![npe2](https://img.shields.io/badge/plugin-npe2-blue?link=https://napari.org/stable/plugins/index.html)](https://napari.org/stable/plugins/index.html)
 [![Copier](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/copier-org/copier/master/img/badge/badge-grayscale-inverted-border-purple.json)](https://github.com/copier-org/copier)
-Monitor and record interactions in napari with live filtering and export.
 
-## What This Plugin Does
+Monitor and record interactions in napari with live filtering and export.
 
 `napari-activity-monitor` tracks viewer and layer events while you work in napari.
 It helps you inspect activity in real time, focus on specific event types, and save logs for reproducibility, debugging, or user studies.
 
 ![Activity Monitor interface preview](docs/media/activity-monitor-screenshot.png)
-
 
 ## Features
 
