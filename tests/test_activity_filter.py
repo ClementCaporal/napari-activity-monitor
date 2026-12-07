@@ -115,7 +115,7 @@ class TestEventFilter:
         assert event_filter.matches('viewer.dims.point')
 
     def test_override_can_allow_event(self):
-        event_filter = EventFilter('navigation').add_filter(
+        event_filter = EventFilter('Navigation').add_filter(
             pattern='layer.*.data',
             allow=True,
         )
@@ -134,7 +134,7 @@ class TestEventFilter:
         assert not event_filter.matches('viewer.camera.pan')
 
     def test_add_override(self):
-        original = EventFilter('navigation')
+        original = EventFilter('Navigation')
         updated = original.add_override(Rule(pattern='layer.image.data'))
 
         assert original is not updated
@@ -142,7 +142,7 @@ class TestEventFilter:
         assert updated.matches('layer.image.data')
 
     def test_add_filter_does_not_mutate_original(self):
-        original = EventFilter('navigation')
+        original = EventFilter('Navigation')
         updated = original.add_filter('custom.event')
 
         assert not original.matches('custom.event')
