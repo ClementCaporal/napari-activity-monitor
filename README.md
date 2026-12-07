@@ -17,26 +17,15 @@ It helps you inspect activity in real time, focus on specific event types, and s
 
 ![Activity Monitor interface preview](docs/media/activity-monitor-screenshot.png)
 
-> This is a lightweight illustration of the widget layout. Replace it with a real screenshot or short GIF anytime by keeping the same path (`docs/media/activity-monitor-ui.svg`) or updating the image link above.
 
-## Key Capabilities
+## Features
 
-| Capability | What it gives you |
-| --- | --- |
-| Live event capture | Records viewer and layer events with timestamp, source, and attributes |
-| Pause and clear controls | Temporarily stop logging or reset the in-memory event list |
-| Filter presets | Quickly switch between `All`, `Navigation`, `Editing`, and `None` |
-| Custom event filtering | Allow/block events via checkboxes or regex rules |
-| Event log window | Inspect recent events in a live, refreshable table |
-| Export to file | Save logs as `.jsonl` or `.json` |
-| Auto-save | Periodically writes logs to disk without blocking the UI |
-
-## Typical Workflow
-
-1. Open napari and launch **Activity Monitor** from the plugin menu.
-2. Choose a filter preset or create a custom filter.
-3. Perform actions in napari and inspect events in the log window.
-4. Set an export path, then export once or enable auto-save.
+With `napari-activity-monitor`, you can:
+- Record viewer and layer events with timestamps, sources, and attributes.
+- Pause logging or clear the in-memory event list.
+- Quickly switch between filter presets for `All`, `Navigation`, `Editing`, or `None`.
+- Create custom event filters using checkboxes or regex rules.
+- Export logs to `.jsonl` or `.json` files, or enable auto-save to periodically write logs to disk.
 
 ## Installation
 
@@ -52,6 +41,11 @@ If napari is not already installed, you can install `napari-activity-monitor` wi
 pip install "napari-activity-monitor[all]"
 ```
 
+Quick test of the plugin can be done by running napari with the plugin enabled:
+
+```bash
+uv run --with napari-activity-monitor napari --with napari-activity-monitor
+```
 
 
 ## Contributing
