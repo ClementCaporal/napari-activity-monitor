@@ -59,10 +59,10 @@ class TestPreset:
 
 
 class TestEventFilter:
-    def test_default_preset(self):
+    def test_all_preset(self):
         event_filter = EventFilter()
 
-        assert event_filter.name == 'default'
+        assert event_filter.name == 'All'
         assert event_filter.matches('any.event')
 
     def test_custom_preset(self):
@@ -106,7 +106,7 @@ class TestEventFilter:
         assert event_filter.matches('viewer.dims.point')
 
     def test_override_can_deny_event(self):
-        event_filter = EventFilter('default').add_filter(
+        event_filter = EventFilter('All').add_filter(
             pattern='camera',
             allow=False,
         )
@@ -125,7 +125,7 @@ class TestEventFilter:
 
     def test_override_reverses_previous_rule(self):
         event_filter = (
-            EventFilter('default')
+            EventFilter('All')
             .add_filter('camera', allow=False)
             .add_filter('camera.zoom', allow=True)
         )
@@ -149,6 +149,6 @@ class TestEventFilter:
         assert updated.matches('custom.event')
 
     def test_select_empty_iterable(self):
-        event_filter = EventFilter('default')
+        event_filter = EventFilter('All')
 
         assert event_filter.select([]) == []
