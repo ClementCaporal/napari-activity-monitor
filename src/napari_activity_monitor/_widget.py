@@ -133,6 +133,8 @@ class EventLogWindow(QWidget):
 class EventFilterPanel(QWidget):
     """Choose a preset, toggle individual events, or select by regex."""
 
+    CUSTOM = 'Custom'
+
     def __init__(self, monitor, viewer):
         super().__init__()
         self._monitor = monitor
@@ -263,7 +265,14 @@ class EventFilterPanel(QWidget):
             parent.setHidden(not any_visible)
 
     def _on_preset_changed(self, name: str) -> None:
+        if name == self.CUSTOM:
+            # "Custom" is only a label; keep the current filter as is.
+            return
         self._monitor.event_filter = EventFilter(name)
+        # A real preset is selected again, so drop the "Custom" entry.
+        idx = self._preset.findText(self.CUSTOM)
+        if idx >= 0:
+            self._preset.removeItem(idx)
         self._refresh_checks()
 
     def _on_item_changed(self, item: QTreeWidgetItem, _col: int) -> None:
@@ -285,6 +294,7 @@ class EventFilterPanel(QWidget):
         self._monitor.event_filter = self._monitor.event_filter.add_overrides(
             rules
         )
+        self._mark_custom()
         self._refresh_checks()
 
     def _on_regex_changed(self, text: str) -> None:
@@ -301,12 +311,23 @@ class EventFilterPanel(QWidget):
         text = self._regex_edit.text()
         if not text or self._regex is None:
             return
-        # A regex rule also covers events that don't exist yet
-        # (e.g. layers added later).
         self._monitor.event_filter = self._monitor.event_filter.add_filter(
             text, exact=False, allow=allow
         )
+        self._mark_custom()
         self._refresh_checks()
+
+    def _mark_custom(self) -> None:
+        """Show that the filter no longer matches a built-in preset."""
+        if self._preset.currentText() == self.CUSTOM:
+            return
+        self._preset.blockSignals(True)
+        try:
+            if self._preset.findText(self.CUSTOM) < 0:
+                self._preset.addItem(self.CUSTOM)
+            self._preset.setCurrentText(self.CUSTOM)
+        finally:
+            self._preset.blockSignals(False)
 
 
 class ActivityMonitorWidget(QWidget):
