@@ -126,3 +126,35 @@ def test_export_events(make_napari_viewer, tmp_path, qtbot):
     with open(export_path) as f:
         lines = f.readlines()
         assert len(lines) > 0
+
+
+def test_filter_events(make_napari_viewer):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    # Set a filter to only allow events related to 'viewer.dims'
+    from napari_activity_monitor._activity_filter import EventFilter, Rule
+
+    filter_rule = Rule(pattern='viewer.dims.*', exact=False, allow=True)
+    event_filter = EventFilter(preset='None', overrides=[filter_rule])
+    monitor.event_filter = event_filter
+
+    monitor.clear_events()  # Clear any existing events
+
+    # Add a layer to generate events
+    viewer.add_points()
+
+    # Check that only events matching the filter are recorded
+    for event in monitor.event_log:
+        assert event['source'].startswith('viewer.dims')
+
+
+def test_available_events(make_napari_viewer):
+    viewer = make_napari_viewer()
+    monitor = NapariActivityMonitor(viewer)
+
+    available = monitor.available_events()
+
+    assert isinstance(available, dict)
+    assert 'viewer' in available
+    assert isinstance(available['viewer'], list)

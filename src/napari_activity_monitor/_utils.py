@@ -12,3 +12,8 @@ def iter_emitters(events: Any) -> Iterator[tuple[str, Any]]:
     with suppress(Exception):  # psygnal SignalGroup-like
         for name in list(events):
             yield name, events[name]
+
+
+def build_emitter_key(owner_path: str, event_name: str) -> str:
+    """Build the key of an emitter, e.g. ``('viewer.dims', 'point')``."""
+    return f'{owner_path}.{event_name}'
