@@ -1,15 +1,19 @@
+import json
 import re
 
 import napari
-from qtpy.QtCore import Qt
+from qtpy.QtCore import Qt, QTimer
 from qtpy.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -18,6 +22,112 @@ from qtpy.QtWidgets import (
 
 from ._activity_filter import BUILTIN_PRESETS, EventFilter, Rule
 from ._activity_monitor import NapariActivityMonitor
+
+
+class EventLogWindow(QWidget):
+    """Shows the latest N events (newest first), updated incrementally."""
+
+    COLUMNS = ['id', 'time', 'event', 'source', 'attributes']
+
+    def __init__(self, monitor, parent=None, n_events=100, interval_ms=250):
+        super().__init__(parent, Qt.Window)
+        self.setWindowTitle(f'Latest {n_events} events')
+        self._monitor = monitor
+        self._n = n_events
+        self._last_id = -1  # newest event id currently displayed
+
+        self._table = QTableWidget(0, len(self.COLUMNS))
+        self._table.setHorizontalHeaderLabels(self.COLUMNS)
+        self._table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self._table.verticalHeader().setVisible(False)
+        self._table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.Interactive
+        )
+
+        refresh = QPushButton('Refresh')
+        refresh.clicked.connect(self.refresh)
+        self._live = QCheckBox('live')
+        self._live.toggled.connect(self._set_live)
+
+        row = QHBoxLayout()
+        row.addWidget(refresh)
+        row.addWidget(self._live)
+        row.addStretch(1)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(row)
+        layout.addWidget(self._table)
+
+        # Throttle
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(interval_ms)
+        self._timer.timeout.connect(self._flush)
+
+    def refresh(self) -> None:
+        """Full rebuild."""
+        self._last_id = -1
+        self._table.setRowCount(0)
+        self._flush()
+
+    def _on_events_changed(self, _event=None) -> None:
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def _flush(self) -> None:
+        """Add all events newer than the last displayed one, in one batch."""
+        log = self._monitor.event_log
+        if not log:
+            self._table.setRowCount(0)
+            return
+
+        new = []
+        for ev in reversed(log):  # newest first
+            if ev['id'] <= self._last_id or len(new) >= self._n:
+                break
+            new.append(ev)
+        if not new:
+            return
+        new.reverse()
+
+        self._table.setUpdatesEnabled(False)
+        try:
+            if len(new) >= self._n:
+                self._table.setRowCount(0)
+            for ev in new:
+                self._table.insertRow(0)
+                attrs = json.dumps(ev['attributes'], default=str)
+                if len(attrs) > 200:
+                    attrs = attrs[:200] + '…'
+                for c, value in enumerate(
+                    (
+                        ev['id'],
+                        ev['timestamp'],
+                        ev['event'],
+                        ev['source'],
+                        attrs,
+                    )
+                ):
+                    self._table.setItem(0, c, QTableWidgetItem(str(value)))
+            if self._table.rowCount() > self._n:
+                self._table.setRowCount(self._n)  # drop the oldest
+        finally:
+            self._table.setUpdatesEnabled(True)
+        self._last_id = new[-1]['id']
+
+    def _connect_live(self) -> None:
+        self._monitor.events.updated.connect(self._on_events_changed)
+
+    def _disconnect_live(self) -> None:
+        self._monitor.events.updated.disconnect(self._on_events_changed)
+        self._timer.stop()
+
+    def _set_live(self, on: bool) -> None:
+        if on and self.isVisible():
+            self._connect_live()
+            self._flush()
+        else:
+            self._disconnect_live()
 
 
 class EventFilterPanel(QWidget):
@@ -212,6 +322,8 @@ class ActivityMonitorWidget(QWidget):
     def _build_ui(self) -> None:
         self._pause_button = QPushButton('Pause')
         self._clear_button = QPushButton('Clear')
+        self._log_window = None
+        self._log_button = QPushButton('Show log…')
 
         # Input field for the export path
         self._export_button = QPushButton('Export…')
@@ -224,12 +336,14 @@ class ActivityMonitorWidget(QWidget):
         self._export_button.clicked.connect(self._export_events)
         self._export_path.editingFinished.connect(self._on_export_path_changed)
         self._auto_save_checkbox.stateChanged.connect(self.update_auto_save)
+        self._log_button.clicked.connect(self._show_log)
 
         self._filter_panel = EventFilterPanel(self.monitor, self.viewer)
 
         controls = QHBoxLayout()
         controls.addWidget(self._pause_button)
         controls.addWidget(self._clear_button)
+        controls.addWidget(self._log_button)
 
         export_controls = QHBoxLayout()
         export_controls.addWidget(self._export_path)
@@ -265,7 +379,19 @@ class ActivityMonitorWidget(QWidget):
         if path:
             self.monitor.export_events(path)
 
+    def _show_log(self) -> None:
+        if self._log_window is None:
+            self._log_window = EventLogWindow(self.monitor, parent=self)
+        self._log_window.show()
+        self._log_window.raise_()
+        self._log_window.activateWindow()
+        self.viewer.window.add_dock_widget(
+            self._log_window, name='Event log', area='right'
+        )
+
     def closeEvent(self, event):
+        if self._log_window is not None:
+            self._log_window.close()
         self._filter_panel.teardown()
         self.monitor.close()
         super().closeEvent(event)
