@@ -45,7 +45,7 @@ pip install "napari-activity-monitor[all]"
 Quick test of the plugin can be done by running napari with the plugin enabled:
 
 ```bash
-uv run --with napari-activity-monitor napari --with napari-activity-monitor
+uv run --with 'napari-activity-monitor[all]' napari --with napari-activity-monitor
 ```
 
 
