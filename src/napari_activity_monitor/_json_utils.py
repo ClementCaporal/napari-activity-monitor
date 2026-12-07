@@ -33,6 +33,7 @@ def _json_safe(
             'type': 'ndarray',
             'shape': list(value.shape),
             'dtype': str(value.dtype),
+            'summary': _truncate(repr(value), max_string_length),
         }
     if isinstance(value, Enum):
         return {
