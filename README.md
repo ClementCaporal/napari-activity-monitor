@@ -25,6 +25,9 @@ With `napari-activity-monitor`, you can:
 - Create custom event filters using checkboxes or regex rules.
 - Export logs to `.jsonl` or `.json` files, or enable auto-save to periodically write logs to disk.
 
+Other repo might also be of interest if you want to record user interactions in napari:
+- [napari-event-monitor](https://github.com/ian-coccimiglio/napari-event-monitor) - a similar plugin that records events in napari, but without filtering or exporting features.
+
 ## Installation
 
 You can install `napari-activity-monitor` via [pip]:
