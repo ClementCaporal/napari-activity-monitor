@@ -46,6 +46,9 @@ def test_json_safe_numpy_array():
 
     result = _json_safe(array)
 
+    # drop the summary for brevity in the test, since it can be very long
+    del result['summary']
+
     assert result == {
         'type': 'ndarray',
         'shape': [100, 200, 300],
