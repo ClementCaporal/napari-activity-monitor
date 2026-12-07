@@ -63,7 +63,7 @@ BUILTIN_PRESETS: dict[str, Preset] = {
         description='A preset that allows all events.',
     ),
     'navigation': Preset(
-        name='navigation',
+        name='Navigation',
         rules=(
             Rule(pattern='viewer.camera.*', exact=False, allow=True),
             Rule(pattern='viewer.dims.point', exact=True, allow=True),
