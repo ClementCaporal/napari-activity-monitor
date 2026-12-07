@@ -14,6 +14,6 @@ def iter_emitters(events: Any) -> Iterator[tuple[str, Any]]:
             yield name, events[name]
 
 
-def build_emitter_key(owner_path: str, event_name: str) -> str:
+def build_emitter_key(kind, event_type) -> str:
     """Build the key of an emitter, e.g. ``('viewer.dims', 'point')``."""
-    return f'{owner_path}.{event_name}'
+    return f'{kind}.{event_type}'
