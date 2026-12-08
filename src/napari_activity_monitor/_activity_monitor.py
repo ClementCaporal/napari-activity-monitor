@@ -267,9 +267,12 @@ class EventCollector:
         if events is None or id(owner) in self._sources:
             return
 
-        def callback(event, kind=kind, label=label):
-            event_type = str(getattr(event, 'type', ''))
-            key = build_emitter_key(kind, event_type)
+        def callback(event, kind=kind, label=label, group=events):
+            # Containers like LayerList re-emit their children's events on their own
+            # group; log an event only for the source that actually owns that emitter.
+            if event.type not in group.emitters:
+                return
+            key = build_emitter_key(kind, event.type)
             if self._event_filter.matches(key):
                 self._forward(key, label(), event)
 
