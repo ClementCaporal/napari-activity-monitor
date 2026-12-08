@@ -226,7 +226,7 @@ class EventCollector:
         self._watch(self.viewer.layers, 'layers', lambda: 'viewer.layers')
         self._watch(
             self.viewer.layers.selection,
-            'layers',
+            'selection',
             lambda: 'viewer.layers.selection',
         )
 
