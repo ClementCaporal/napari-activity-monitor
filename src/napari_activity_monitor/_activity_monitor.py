@@ -192,12 +192,6 @@ class EventCollector:
     @event_filter.setter
     def event_filter(self, new_filter: EventFilter) -> None:
         self._event_filter = new_filter
-        for source in self._sources.values():
-            for event in source.events.values():
-                if new_filter.matches(event.key):
-                    event.connect()
-                else:
-                    event.disconnect()
 
     def available_events(self) -> dict[str, list[tuple[str, str]]]:
         """source label -> [(event_name, key), ...], whether connected or not."""
