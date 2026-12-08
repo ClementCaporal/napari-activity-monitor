@@ -164,3 +164,47 @@ def test_available_events(make_napari_viewer):
     assert isinstance(available, dict)
     assert 'viewer' in available
     assert isinstance(available['viewer'], list)
+
+
+def test_late_added_layer_event_is_listed_and_logged(make_napari_viewer):
+    viewer = make_napari_viewer()
+    layer = viewer.add_points()
+    monitor = NapariActivityMonitor(viewer)
+
+    layer_label = f'viewer.layers.{type(layer).__name__}[{layer.name}]'
+    available_before = monitor.available_events()
+    assert layer_label in available_before
+    assert ('proofread', 'layer.proofread') not in available_before[
+        layer_label
+    ]
+
+    if not hasattr(layer.events, 'proofread'):
+        layer.events.add(proofread=None)
+
+    available_after = monitor.available_events()
+    assert ('proofread', 'layer.proofread') in available_after[layer_label]
+
+    monitor.clear_events()
+    layer.events.proofread(action='accept', indices=[12])
+
+    matching = [
+        event
+        for event in monitor.event_log
+        if event['event'] == 'proofread' and event['source'] == layer_label
+    ]
+    assert matching
+    assert matching[-1]['attributes']['action'] == 'accept'
+    assert matching[-1]['attributes']['indices'] == [12]
+
+
+def test_child_event_logged_once(make_napari_viewer):
+    viewer = make_napari_viewer()
+    pts = viewer.add_points([[0, 0]], name='pts')
+    monitor = NapariActivityMonitor(viewer)
+
+    pts.events.add(hello=None)
+    pts.events.hello(action='accept')
+
+    hits = [e for e in monitor.event_log if e['event'] == 'hello']
+    assert len(hits) == 1
+    assert 'Points[pts]' in hits[0]['source']
