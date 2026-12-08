@@ -158,8 +158,9 @@ class _Source:
     """A source of events, e.g. a viewer or layer."""
 
     owner: Any
+    kind: str
     label: Callable[[], str]
-    events: dict[str, _Event]
+    callback: Callable
 
 
 class EventCollector:
