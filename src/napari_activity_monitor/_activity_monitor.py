@@ -4,6 +4,7 @@ import os
 import tempfile
 from collections import deque
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,7 @@ from qtpy.QtCore import QTimer
 
 from ._activity_filter import EventFilter
 from ._json_utils import _json_safe
-from ._utils import build_emitter_key, iter_emitters
+from ._utils import build_emitter_key
 
 # on_event(name, display, source, attributes)
 OnEvent = Callable[[str, str, str, Callable[[], Mapping[str, Any]]], None]
@@ -263,31 +264,25 @@ class EventCollector:
     # generic watch/unwatch
 
     def _watch(self, owner: Any, kind: str, label: Callable[[], str]) -> None:
-        """Subscribe to every event emitter of ``owner.events``."""
+        """Subscribe once to ``owner.events`` and forward all grouped events."""
         events = getattr(owner, 'events', None)
         if events is None or id(owner) in self._sources:
             return
 
-        events_dict: dict[str, _Event] = {}
-        for event_name, emitter in iter_emitters(events):
-
-            def callback(event, event_name=event_name):
-                key = build_emitter_key(kind, event_name)
+        def callback(event, kind=kind, label=label):
+            event_type = str(getattr(event, 'type', ''))
+            key = build_emitter_key(kind, event_type)
+            if self._event_filter.matches(key):
                 self._forward(key, label(), event)
 
-            key = build_emitter_key(kind, event_name)
-            event = _Event(event_name, key, emitter, callback)
-            if self._event_filter.matches(key):
-                event.connect()
-            events_dict[event_name] = event
-
-        self._sources[id(owner)] = _Source(owner, label, events_dict)
+        events.connect(callback)
+        self._sources[id(owner)] = _Source(owner, kind, label, callback)
 
     def _unwatch(self, owner: Any) -> None:
-        sources = self._sources.pop(id(owner), None)
-        if sources is not None:
-            for event in sources.events.values():
-                event.disconnect()
+        source = self._sources.pop(id(owner), None)
+        if source is not None:
+            with suppress(Exception):
+                source.owner.events.disconnect(source.callback)
 
     def _forward(self, name: str, source: str, event: Any) -> None:
         event_type = str(getattr(event, 'type', None) or name)
