@@ -135,25 +135,6 @@ class EventExporter:
 
 
 @dataclass
-class _Event:
-    name: str
-    key: str
-    emitter: Any
-    callback: Callable
-    connected: bool = False
-
-    def connect(self) -> None:
-        if not self.connected:
-            self.emitter.connect(self.callback)
-            self.connected = True
-
-    def disconnect(self) -> None:
-        if self.connected:
-            self.emitter.disconnect(self.callback)
-            self.connected = False
-
-
-@dataclass
 class _Source:
     """A source of events, e.g. a viewer or layer."""
 
