@@ -17,7 +17,7 @@ from qtpy.QtCore import QTimer
 
 from ._activity_filter import EventFilter
 from ._json_utils import _json_safe
-from ._utils import build_emitter_key
+from ._utils import build_emitter_key, iter_emitters
 
 # on_event(name, display, source, attributes)
 OnEvent = Callable[[str, str, str, Callable[[], Mapping[str, Any]]], None]
@@ -202,7 +202,10 @@ class EventCollector:
     def available_events(self) -> dict[str, list[tuple[str, str]]]:
         """source label -> [(event_name, key), ...], whether connected or not."""
         return {
-            src.label(): [(e.name, e.key) for e in src.events.values()]
+            src.label(): [
+                (event_name, build_emitter_key(src.kind, event_name))
+                for event_name, _ in iter_emitters(src.owner.events)
+            ]
             for src in self._sources.values()
         }
 
