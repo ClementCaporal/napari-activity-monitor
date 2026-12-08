@@ -164,3 +164,16 @@ def test_available_events(make_napari_viewer):
     assert isinstance(available, dict)
     assert 'viewer' in available
     assert isinstance(available['viewer'], list)
+
+
+def test_child_event_logged_once(make_napari_viewer):
+    viewer = make_napari_viewer()
+    pts = viewer.add_points([[0, 0]], name='pts')
+    monitor = NapariActivityMonitor(viewer)
+
+    pts.events.add(hello=None)
+    pts.events.hello(action='accept')
+
+    hits = [e for e in monitor.event_log if e['event'] == 'hello']
+    assert len(hits) == 1
+    assert 'Points[pts]' in hits[0]['source']
