@@ -9,6 +9,7 @@ from qtpy.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -394,6 +395,32 @@ class ActivityMonitorWidget(QWidget):
         self._log_button.setFixedSize(24, 24)
         self._log_button.setToolTip('Show event log')
         self._log_button.setAccessibleName('Show event log')
+        self._log_button_container = QWidget()
+        self._log_button_container.setFixedSize(30, 30)
+        log_button_layout = QGridLayout(self._log_button_container)
+        log_button_layout.setContentsMargins(0, 0, 0, 0)
+        log_button_layout.addWidget(self._log_button, 0, 0, Qt.AlignCenter)
+        self._log_badge = QLabel(self._log_button_container)
+        self._log_badge.setAlignment(Qt.AlignCenter)
+        self._log_badge.setFixedSize(18, 18)
+        self._log_badge.setStyleSheet(
+            'QLabel {'
+            ' color: white;'
+            ' background-color: #d32f2f;'
+            ' border: 1px solid white;'
+            ' border-radius: 9px;'
+            ' font-size: 9px;'
+            '}'
+        )
+        log_button_layout.addWidget(
+            self._log_badge, 0, 0, Qt.AlignTop | Qt.AlignRight
+        )
+        self._log_badge.hide()
+        self._unread_event_count = 0
+        self._last_logged_event_id = (
+            self.monitor.event_log[-1]['id'] if self.monitor.event_log else -1
+        )
+        self.monitor.events.updated.connect(self._on_events_updated)
 
         # Input field for the export path
         self._export_button = QPushButton()
@@ -427,7 +454,7 @@ class ActivityMonitorWidget(QWidget):
         status_row.addWidget(self._pause_button)
         status_row.addWidget(self._status_label)
         status_row.addStretch(1)
-        status_row.addWidget(self._log_button)
+        status_row.addWidget(self._log_button_container)
         status_row.addWidget(self._clear_button)
         status_row.addWidget(self._export_button)
         status_row.addWidget(self._details_button)
@@ -475,6 +502,18 @@ class ActivityMonitorWidget(QWidget):
         self._details_panel.setVisible(show)
         self._details_button.setToolTip(label)
         self._details_button.setAccessibleName(label)
+
+    def _on_events_updated(self, _event=None) -> None:
+        event_log = self.monitor.event_log
+        count = len(event_log)
+        self._log_badge.setText(str(count) if count <= 99 else '99+')
+        self._log_badge.setVisible(count > 0)
+        label = 'Show event log'
+        if count:
+            noun = 'event' if count == 1 else 'events'
+            label = f'Show event log, {count} new {noun}'
+        self._log_button.setToolTip(label)
+        self._log_button.setAccessibleName(label)
 
     def _export_events(self) -> None:
         path = (
@@ -547,6 +586,7 @@ class ActivityMonitorWidget(QWidget):
         if self._log_window is not None:
             self._log_window.close()
         self._filter_panel.teardown()
+        self.monitor.events.updated.disconnect(self._on_events_updated)
         self.monitor.close()
         super().closeEvent(event)
 
