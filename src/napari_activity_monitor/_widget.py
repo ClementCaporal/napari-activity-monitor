@@ -371,6 +371,12 @@ class ActivityMonitorWidget(QWidget):
         self._pause_button.setToolTip('Pause recording')
         self._pause_button.setAccessibleName('Pause recording')
         self._status_label = QLabel()
+
+        self._details_button = QPushButton('⋯')
+        self._details_button.setFixedSize(26, 24)
+        self._details_button.setCheckable(True)
+        self._details_button.setToolTip('Show details')
+        self._details_button.setAccessibleName('Show details')
         self._clear_button = QPushButton('Clear')
         self._clear_button.setToolTip('Clear the current event log')
         self._log_window = None
@@ -395,6 +401,7 @@ class ActivityMonitorWidget(QWidget):
         self._export_path.editingFinished.connect(self._on_export_path_changed)
         self._auto_save_checkbox.stateChanged.connect(self.update_auto_save)
         self._log_button.clicked.connect(self._show_log)
+        self._details_button.toggled.connect(self._toggle_details)
 
         self._filter_panel = EventFilterPanel(self.monitor, self.viewer)
         status_row = QHBoxLayout()
@@ -402,11 +409,13 @@ class ActivityMonitorWidget(QWidget):
         status_row.setSpacing(6)
         status_row.addWidget(self._pause_button)
         status_row.addWidget(self._status_label)
+        status_row.addStretch(1)
+        status_row.addWidget(self._log_button)
+        status_row.addWidget(self._export_button)
+        status_row.addWidget(self._details_button)
 
         controls = QHBoxLayout()
-        controls.addWidget(self._pause_button)
         controls.addWidget(self._clear_button)
-        controls.addWidget(self._log_button)
 
         export_controls = QHBoxLayout()
         export_controls.addWidget(self._export_path)
@@ -422,6 +431,8 @@ class ActivityMonitorWidget(QWidget):
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(2)
         layout.addLayout(status_row)
+        layout.addWidget(self._details_panel)
+
         self._update_recording_indicator()
 
     def _toggle_pause(self) -> None:
