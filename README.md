@@ -27,6 +27,7 @@ With `napari-activity-monitor`, you can:
 
 Other repo might also be of interest if you want to record user interactions in napari:
 - [napari-event-monitor](https://github.com/ian-coccimiglio/napari-event-monitor) - a similar plugin that records events in napari, but without filtering or exporting features.
+- You can also check this issue on the napari repo: https://github.com/napari/napari/issues/8118 pointing to the [Performance monitoring](https://napari.org/stable/howtos/perfmon.html) in napari if that is your goal.
 
 ## Installation
 
