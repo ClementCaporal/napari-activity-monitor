@@ -62,7 +62,7 @@ class TestEventFilter:
     def test_all_preset(self):
         event_filter = EventFilter()
 
-        assert event_filter.name == 'All'
+        assert event_filter.name == 'Quiet'
         assert event_filter.matches('any.event')
 
     def test_navigation_preset_matches_collector_event_keys(self):

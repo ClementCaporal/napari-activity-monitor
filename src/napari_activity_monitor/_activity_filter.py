@@ -62,6 +62,24 @@ BUILTIN_PRESETS: dict[str, Preset] = {
         rules=(Rule(pattern='.*', exact=False, allow=True),),
         description='A preset that allows all events.',
     ),
+    'Quiet': Preset(
+        name='Quiet',
+        rules=(
+            Rule(pattern='.*', exact=False, allow=True),
+            Rule(pattern='cursor.*', exact=False, allow=False),
+            Rule(pattern='viewer.status', exact=False, allow=False),
+            Rule(pattern='viewer.mouse_over_canvas', exact=False, allow=False),
+            Rule(pattern='canvas.size', exact=False, allow=False),
+            Rule(pattern='scale_factor', exact=False, allow=False),
+            Rule(pattern='thumbnail', exact=False, allow=False),
+            Rule(pattern='highlight', exact=False, allow=False),
+            Rule(pattern='labels_update', exact=False, allow=False),
+            Rule(pattern='_extent_augmented', exact=False, allow=False),
+            Rule(pattern='set_data', exact=False, allow=False),
+            Rule(pattern='features', exact=False, allow=False),
+        ),
+        description='A preset that block noisy events',
+    ),
     'Navigation': Preset(
         name='Navigation',
         rules=(
@@ -101,7 +119,7 @@ class EventFilter:
     overrides: tuple[Rule, ...] = ()
 
     def __init__(
-        self, preset: Preset | str = 'All', overrides: Iterable[Rule] = ()
+        self, preset: Preset | str = 'Quiet', overrides: Iterable[Rule] = ()
     ):
         if isinstance(preset, str):
             preset = BUILTIN_PRESETS[preset]
