@@ -388,6 +388,7 @@ class ActivityMonitorWidget(QWidget):
         self._clear_button.setFixedSize(24, 24)
         self._clear_button.setToolTip('Clear the current event log')
         self._log_window = None
+        self._log_dock_widget = None
         self._log_button = QPushButton()
         self._log_button.setIcon(
             self.style().standardIcon(QStyle.SP_FileDialogDetailedView)
@@ -575,16 +576,25 @@ class ActivityMonitorWidget(QWidget):
     def _show_log(self) -> None:
         if self._log_window is None:
             self._log_window = EventLogWindow(self.monitor, parent=self)
-        self._log_window.show()
-        self._log_window.raise_()
-        self._log_window.activateWindow()
-        self.viewer.window.add_dock_widget(
-            self._log_window, name='Event log', area='right'
-        )
+            self._log_dock_widget = self.viewer.window.add_dock_widget(
+                self._log_window, name='Event log', area='right'
+            )
+            self._log_dock_widget.setAttribute(Qt.WA_DeleteOnClose, False)
+            self._log_dock_widget.destroyed.connect(
+                self._on_log_dock_destroyed
+            )
+        self._log_dock_widget.show()
+        self._log_dock_widget.raise_()
+        self._log_dock_widget.activateWindow()
+        self._log_window._flush()
+
+    def _on_log_dock_destroyed(self, _object=None) -> None:
+        self._log_dock_widget = None
+        self._log_window = None
 
     def closeEvent(self, event):
-        if self._log_window is not None:
-            self._log_window.close()
+        if self._log_dock_widget is not None:
+            self._log_dock_widget.close()
         self._filter_panel.teardown()
         self.monitor.events.updated.disconnect(self._on_events_updated)
         self.monitor.close()
