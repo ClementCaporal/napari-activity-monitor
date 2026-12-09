@@ -163,6 +163,7 @@ class EventFilterPanel(QWidget):
         self._preset.addItems(list(BUILTIN_PRESETS))
         self._preset.setCurrentText(monitor.event_filter.name)
         self._preset.currentTextChanged.connect(self._on_preset_changed)
+        self._preset.setToolTip('Choose a built-in filter preset for events')
 
         # regex: live preview in the tree + apply as a rule
         self._regex_edit = QLineEdit()
@@ -177,6 +178,12 @@ class EventFilterPanel(QWidget):
         self._block_btn.clicked.connect(lambda: self._apply_regex(False))
         self._allow_btn.setMaximumWidth(50)
         self._block_btn.setMaximumWidth(50)
+        self._allow_btn.setToolTip(
+            'Add a rule to ALLOW events matching the regex'
+        )
+        self._block_btn.setToolTip(
+            'Add a rule to BLOCK events matching the regex'
+        )
 
         # tree
         self._tree = QTreeWidget()
@@ -358,15 +365,24 @@ class ActivityMonitorWidget(QWidget):
 
     def _build_ui(self) -> None:
         self._pause_button = QPushButton('Pause')
+        self._pause_button.setToolTip('Pause/resume logging of events')
         self._clear_button = QPushButton('Clear')
+        self._clear_button.setToolTip('Clear the current event log')
         self._log_window = None
         self._log_button = QPushButton('Show log…')
+        self._log_button.setToolTip('Open a window showing the latest events')
 
         # Input field for the export path
         self._export_button = QPushButton('Export…')
+        self._export_button.setToolTip(
+            'Export the current event log to a json file'
+        )
         self._export_path = QLineEdit()
         self._export_path.setPlaceholderText('Enter export file path...')
         self._auto_save_checkbox = QCheckBox('auto-save')
+        self._auto_save_checkbox.setToolTip(
+            'Automatically save events to the specified path every time a new event is logged'
+        )
 
         self._pause_button.clicked.connect(self._toggle_pause)
         self._clear_button.clicked.connect(self.monitor.clear_events)
