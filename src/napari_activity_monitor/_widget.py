@@ -400,6 +400,7 @@ class ActivityMonitorWidget(QWidget):
         log_button_layout.setContentsMargins(0, 0, 0, 0)
         log_button_layout.addWidget(self._log_button, 0, 0, Qt.AlignCenter)
         self._log_badge = QLabel(self._log_button_container)
+        self._log_badge.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._log_badge.setAlignment(Qt.AlignCenter)
         self._log_badge.setFixedSize(18, 18)
         self._log_badge.setStyleSheet(
