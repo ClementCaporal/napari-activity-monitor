@@ -65,7 +65,7 @@ BUILTIN_PRESETS: dict[str, Preset] = {
     'Navigation': Preset(
         name='Navigation',
         rules=(
-            Rule(pattern='viewer.camera.*', exact=False, allow=True),
+            Rule(pattern='camera', exact=False, allow=True),
             Rule(pattern='dims.point', exact=True, allow=True),
             Rule(pattern='dims.current_step', exact=True, allow=True),
             Rule(pattern='dims.ndisplay', exact=True, allow=True),
