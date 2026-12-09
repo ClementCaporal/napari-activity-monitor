@@ -47,6 +47,8 @@ class EventLogWindow(QWidget):
         refresh = QPushButton('Refresh')
         refresh.clicked.connect(self.refresh)
         self._live = QCheckBox('live')
+        self._live.setChecked(True)
+        self._live_connected = False
         self._live.toggled.connect(self._set_live)
 
         row = QHBoxLayout()
@@ -116,10 +118,14 @@ class EventLogWindow(QWidget):
         self._last_id = new[-1]['id']
 
     def _connect_live(self) -> None:
-        self._monitor.events.updated.connect(self._on_events_changed)
+        if not self._live_connected:
+            self._monitor.events.updated.connect(self._on_events_changed)
+            self._live_connected = True
 
     def _disconnect_live(self) -> None:
-        self._monitor.events.updated.disconnect(self._on_events_changed)
+        if self._live_connected:
+            self._monitor.events.updated.disconnect(self._on_events_changed)
+            self._live_connected = False
         self._timer.stop()
 
     def _set_live(self, on: bool) -> None:
@@ -128,6 +134,16 @@ class EventLogWindow(QWidget):
             self._flush()
         else:
             self._disconnect_live()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._live.isChecked():
+            self._connect_live()
+            self._flush()
+
+    def hideEvent(self, event) -> None:
+        self._disconnect_live()
+        super().hideEvent(event)
 
 
 class EventFilterPanel(QWidget):
