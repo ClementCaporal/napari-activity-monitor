@@ -378,7 +378,11 @@ class ActivityMonitorWidget(QWidget):
         self._details_button.setCheckable(True)
         self._details_button.setToolTip('Show details')
         self._details_button.setAccessibleName('Show details')
-        self._clear_button = QPushButton('Clear')
+        self._clear_button = QPushButton()
+        self._clear_button.setIcon(
+            self.style().standardIcon(QStyle.SP_TrashIcon)
+        )
+        self._clear_button.setFixedSize(24, 24)
         self._clear_button.setToolTip('Clear the current event log')
         self._log_window = None
         self._log_button = QPushButton()
@@ -421,11 +425,9 @@ class ActivityMonitorWidget(QWidget):
         status_row.addWidget(self._status_label)
         status_row.addStretch(1)
         status_row.addWidget(self._log_button)
+        status_row.addWidget(self._clear_button)
         status_row.addWidget(self._export_button)
         status_row.addWidget(self._details_button)
-
-        controls = QHBoxLayout()
-        controls.addWidget(self._clear_button)
 
         export_controls = QHBoxLayout()
         export_controls.addWidget(self._export_path)
@@ -436,7 +438,6 @@ class ActivityMonitorWidget(QWidget):
         details_layout.setContentsMargins(0, 2, 0, 0)
         details_layout.setSpacing(4)
         details_layout.addLayout(export_controls)
-        details_layout.addLayout(controls)
         details_layout.addWidget(self._filter_panel)
         self._details_panel.hide()
 
