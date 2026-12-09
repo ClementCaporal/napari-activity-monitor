@@ -172,9 +172,7 @@ class EventFilterPanel(QWidget):
 
         # regex: live preview in the tree + apply as a rule
         self._regex_edit = QLineEdit()
-        self._regex_edit.setPlaceholderText(
-            r'Regex on events, e.g. viewer\.dims\..*'
-        )
+        self._regex_edit.setPlaceholderText(r'Regex on events, e.g. dims\..*')
         self._regex_edit.setClearButtonEnabled(True)
         self._regex_edit.textChanged.connect(self._on_regex_changed)
         self._allow_btn = QPushButton('Allow')

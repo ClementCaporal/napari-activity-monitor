@@ -65,6 +65,17 @@ class TestEventFilter:
         assert event_filter.name == 'All'
         assert event_filter.matches('any.event')
 
+    def test_navigation_preset_matches_collector_event_keys(self):
+        event_filter = EventFilter('Navigation')
+
+        assert event_filter.matches('camera.zoom')
+        assert event_filter.matches('dims.point')
+        assert event_filter.matches('dims.current_step')
+        assert event_filter.matches('dims.ndisplay')
+        assert event_filter.matches('dims.order')
+        assert event_filter.matches('cursor.position')
+        assert not event_filter.matches('viewer.dims.point')
+
     def test_custom_preset(self):
         preset = Preset(
             name='custom',
