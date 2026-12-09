@@ -6,6 +6,8 @@ from qtpy.QtCore import Qt, QTimer
 from qtpy.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
@@ -374,7 +376,7 @@ class ActivityMonitorWidget(QWidget):
         self._status_label = QLabel()
 
         self._details_button = QPushButton('⋯')
-        self._details_button.setFixedSize(26, 24)
+        self._details_button.setFixedSize(24, 24)
         self._details_button.setCheckable(True)
         self._details_button.setToolTip('Show details')
         self._details_button.setAccessibleName('Show details')
@@ -403,9 +405,9 @@ class ActivityMonitorWidget(QWidget):
         self._export_button.setAccessibleName('Save event log')
         self._export_path = QLineEdit()
         self._export_path.setPlaceholderText('Enter export file path...')
-        self._auto_save_checkbox = QCheckBox('auto-save')
+        self._auto_save_checkbox = QCheckBox('Auto-save new events')
         self._auto_save_checkbox.setToolTip(
-            'Automatically save events to the specified path every time a new event is logged'
+            'Keep writing new events to the selected file while recording'
         )
 
         self._pause_button.clicked.connect(self._toggle_pause)
@@ -415,6 +417,7 @@ class ActivityMonitorWidget(QWidget):
         self._auto_save_checkbox.stateChanged.connect(self.update_auto_save)
         self._log_button.clicked.connect(self._show_log)
         self._details_button.toggled.connect(self._toggle_details)
+        self._auto_save_checkbox.setChecked(True)
 
         self._filter_panel = EventFilterPanel(self.monitor, self.viewer)
 
@@ -461,6 +464,11 @@ class ActivityMonitorWidget(QWidget):
         self._pause_button.setToolTip(f'{action} recording')
         self._pause_button.setAccessibleName(f'{action} recording')
         self._pause_button.setChecked(not paused)
+        self._pause_button.setStyleSheet(
+            'QRadioButton::indicator {background-color: red;}'
+            if not paused
+            else 'QRadioButton::indicator {background-color: grey;}'
+        )
 
     def _toggle_details(self, show: bool) -> None:
         label = 'Hide details' if show else 'Show details'
@@ -469,22 +477,61 @@ class ActivityMonitorWidget(QWidget):
         self._details_button.setAccessibleName(label)
 
     def _export_events(self) -> None:
-        path = self._export_path.text().strip()
+        path = (
+            self._export_path.text().strip()
+            or self.monitor.export_path
+            or 'napari_activity_log.jsonl'
+        )
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Save activity log')
 
-        if not path:
-            path = 'napari_activity_log.jsonl'
-
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            'Export activity log',
-            path,
-            'JSON Lines (*.jsonl);;JSON (*.json)',
+        path_edit = QLineEdit(path, dialog)
+        browse_button = QPushButton('Browse...', dialog)
+        auto_save = QCheckBox('Keep saving new events to this file', dialog)
+        auto_save.setChecked(self._auto_save_checkbox.isChecked())
+        auto_save.setToolTip(
+            'Automatically write new events to this file while recording'
         )
 
-        self._export_path.setText(path)
+        def browse() -> None:
+            selected, _ = QFileDialog.getSaveFileName(
+                dialog,
+                'Choose activity log file',
+                path_edit.text(),
+                'JSON Lines (*.jsonl);;JSON (*.json)',
+            )
+            if selected:
+                path_edit.setText(selected)
 
-        if path:
-            self.monitor.export_events(path)
+        browse_button.clicked.connect(browse)
+
+        path_row = QHBoxLayout()
+        path_row.addWidget(path_edit, stretch=1)
+        path_row.addWidget(browse_button)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Save | QDialogButtonBox.Cancel, parent=dialog
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel('Save the current event log to:'))
+        layout.addLayout(path_row)
+        layout.addWidget(auto_save)
+        layout.addWidget(buttons)
+
+        if dialog.exec() != QDialog.Accepted:
+            return
+
+        path = path_edit.text().strip()
+        if not path:
+            return
+
+        self._export_path.setText(path)
+        self.monitor.export_path = path
+        self._auto_save_checkbox.setChecked(auto_save.isChecked())
+        self.monitor.export_events(path)
 
     def _show_log(self) -> None:
         if self._log_window is None:
