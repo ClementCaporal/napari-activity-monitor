@@ -13,6 +13,7 @@ from qtpy.QtWidgets import (
     QLineEdit,
     QPushButton,
     QRadioButton,
+    QStyle,
     QTableWidget,
     QTableWidgetItem,
     QTreeWidget,
@@ -380,14 +381,22 @@ class ActivityMonitorWidget(QWidget):
         self._clear_button = QPushButton('Clear')
         self._clear_button.setToolTip('Clear the current event log')
         self._log_window = None
-        self._log_button = QPushButton('Show log…')
-        self._log_button.setToolTip('Open a window showing the latest events')
+        self._log_button = QPushButton()
+        self._log_button.setIcon(
+            self.style().standardIcon(QStyle.SP_FileDialogDetailedView)
+        )
+        self._log_button.setFixedSize(24, 24)
+        self._log_button.setToolTip('Show event log')
+        self._log_button.setAccessibleName('Show event log')
 
         # Input field for the export path
-        self._export_button = QPushButton('Export…')
-        self._export_button.setToolTip(
-            'Export the current event log to a json file'
+        self._export_button = QPushButton()
+        self._export_button.setIcon(
+            self.style().standardIcon(QStyle.SP_DialogSaveButton)
         )
+        self._export_button.setFixedSize(24, 24)
+        self._export_button.setToolTip('Save the current event log')
+        self._export_button.setAccessibleName('Save event log')
         self._export_path = QLineEdit()
         self._export_path.setPlaceholderText('Enter export file path...')
         self._auto_save_checkbox = QCheckBox('auto-save')
@@ -404,6 +413,7 @@ class ActivityMonitorWidget(QWidget):
         self._details_button.toggled.connect(self._toggle_details)
 
         self._filter_panel = EventFilterPanel(self.monitor, self.viewer)
+
         status_row = QHBoxLayout()
         status_row.setContentsMargins(2, 2, 2, 2)
         status_row.setSpacing(6)
