@@ -419,13 +419,16 @@ class ActivityMonitorWidget(QWidget):
 
         export_controls = QHBoxLayout()
         export_controls.addWidget(self._export_path)
-        export_controls.addWidget(self._export_button)
         export_controls.addWidget(self._auto_save_checkbox)
 
-        layout = QVBoxLayout()
-        layout.addLayout(export_controls)
-        layout.addLayout(controls)
-        layout.addWidget(self._filter_panel)
+        self._details_panel = QWidget()
+        details_layout = QVBoxLayout(self._details_panel)
+        details_layout.setContentsMargins(0, 2, 0, 0)
+        details_layout.setSpacing(4)
+        details_layout.addLayout(export_controls)
+        details_layout.addLayout(controls)
+        details_layout.addWidget(self._filter_panel)
+        self._details_panel.hide()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
