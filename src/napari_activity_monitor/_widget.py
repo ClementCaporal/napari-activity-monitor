@@ -451,6 +451,12 @@ class ActivityMonitorWidget(QWidget):
         self._pause_button.setAccessibleName(f'{action} recording')
         self._pause_button.setChecked(not paused)
 
+    def _toggle_details(self, show: bool) -> None:
+        label = 'Hide details' if show else 'Show details'
+        self._details_panel.setVisible(show)
+        self._details_button.setToolTip(label)
+        self._details_button.setAccessibleName(label)
+
     def _export_events(self) -> None:
         path = self._export_path.text().strip()
 
