@@ -12,6 +12,7 @@ from qtpy.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QRadioButton,
     QTableWidget,
     QTableWidgetItem,
     QTreeWidget,
@@ -364,8 +365,12 @@ class ActivityMonitorWidget(QWidget):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        self._pause_button = QPushButton('Pause')
-        self._pause_button.setToolTip('Pause/resume logging of events')
+        self._pause_button = QRadioButton()
+        self._pause_button.setFixedSize(20, 20)
+        self._pause_button.setAutoExclusive(False)
+        self._pause_button.setToolTip('Pause recording')
+        self._pause_button.setAccessibleName('Pause recording')
+        self._status_label = QLabel()
         self._clear_button = QPushButton('Clear')
         self._clear_button.setToolTip('Clear the current event log')
         self._log_window = None
@@ -392,6 +397,11 @@ class ActivityMonitorWidget(QWidget):
         self._log_button.clicked.connect(self._show_log)
 
         self._filter_panel = EventFilterPanel(self.monitor, self.viewer)
+        status_row = QHBoxLayout()
+        status_row.setContentsMargins(2, 2, 2, 2)
+        status_row.setSpacing(6)
+        status_row.addWidget(self._pause_button)
+        status_row.addWidget(self._status_label)
 
         controls = QHBoxLayout()
         controls.addWidget(self._pause_button)
@@ -408,11 +418,24 @@ class ActivityMonitorWidget(QWidget):
         layout.addLayout(controls)
         layout.addWidget(self._filter_panel)
 
-        self.setLayout(layout)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(2)
+        layout.addLayout(status_row)
+        self._update_recording_indicator()
 
     def _toggle_pause(self) -> None:
         self.monitor.toggle_pause()
-        self._pause_button.setText('Resume' if self.monitor.pause else 'Pause')
+        self._update_recording_indicator()
+
+    def _update_recording_indicator(self) -> None:
+        paused = self.monitor.pause
+        state = 'Paused' if paused else 'Recording'
+        action = 'Resume' if paused else 'Pause'
+        self._status_label.setText(state)
+        self._pause_button.setToolTip(f'{action} recording')
+        self._pause_button.setAccessibleName(f'{action} recording')
+        self._pause_button.setChecked(not paused)
 
     def _export_events(self) -> None:
         path = self._export_path.text().strip()
