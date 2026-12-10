@@ -297,7 +297,7 @@ class NapariActivityMonitor:
     def __init__(
         self,
         viewer: 'napari.Viewer',
-        max_events: int = 10_000,
+        max_events: int = None,
         autosave_interval_ms: int = 500,
         event_filter: EventFilter | None = None,
     ):
